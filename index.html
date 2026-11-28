@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<title>LockTest — ¿Sigue el JS vivo con el móvil bloqueado?</title>
+<title>LockTest — Reproductor de referencia</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -96,6 +96,7 @@
   .verdict.b { background: rgba(255, 69, 58, .12); border: 1px solid #FF453A; color: #FF6961; }
   .verdict.w { background: rgba(255, 159, 10, .12); border: 1px solid #FF9F0A; color: #FFB340; }
   details { margin-top: 26px; }
+  details#diag { margin-top: 34px; }
   summary { font-size: 19px; font-weight: 700; color: #FF9A47; cursor: pointer; padding: 8px 0; }
   #rawlog {
     background: #1A1A1D;
@@ -110,84 +111,237 @@
     min-height: 20px;
   }
   footer { color: #777; font-size: 14px; margin-top: 28px; text-align: center; }
+
+  /* ---------- v3 · pantalla now playing ---------- */
+  #np {
+    max-width: 430px;
+    margin: 4px auto 0;
+    text-align: center;
+  }
+  #npArt {
+    width: min(64vw, 272px);
+    height: min(64vw, 272px);
+    display: block;
+    margin: 6px auto 14px;
+    border-radius: 20px;
+    background: #1A1A1D;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  #np.paused #npArt { opacity: .55; transform: scale(.97); }
+  .np-title { font-size: 23px; font-weight: 800; line-height: 1.25; }
+  .np-artist { color: #FF9A47; font-size: 18px; margin-top: 2px; }
+  .np-album { color: #A0A0A0; font-size: 16px; margin-top: 1px; }
+  .seekwrap { margin: 16px 0 0; }
+  #seekBar {
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    accent-color: #FF7A1A;
+    cursor: pointer;
+  }
+  #seekBar:disabled { opacity: .45; cursor: default; }
+  .times {
+    display: flex;
+    justify-content: space-between;
+    color: #A0A0A0;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 16px 0 10px;
+  }
+  .ctl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    margin: 0;
+    font-size: 22px;
+    border: 1px solid #2A2A2E;
+    border-radius: 50%;
+    background: #1A1A1D;
+    color: #EDEDED;
+    transition: transform .12s ease, color .2s ease, border-color .2s ease;
+  }
+  .ctl:active { transform: scale(.92); }
+  .ctl.on { color: #FF9A47; border-color: #FF7A1A; }
+  .ctl.main {
+    width: 78px;
+    height: 78px;
+    font-size: 30px;
+    border: 0;
+    background: #FF7A1A;
+    color: #141414;
+  }
+
+  /* ---------- v3 · cola ---------- */
+  #queueList { margin: 0; }
+  .qrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin: 6px 0;
+    padding: 8px 12px;
+    font-size: 18px;
+    text-align: left;
+    background: #151518;
+    border: 1px solid #26262A;
+    border-radius: 14px;
+    color: #EDEDED;
+    transition: transform .12s ease, border-color .2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .qrow:active { transform: scale(.99); }
+  .qrow.now { border-color: #FF7A1A; }
+  .qrow.now .qtt { color: #FF9A47; }
+  .qart { width: 44px; height: 44px; border-radius: 9px; flex: none; background: #1A1A1D; }
+  .qt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+  .qtt { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qta { color: #A0A0A0; font-size: 14px; }
+  .qd { color: #A0A0A0; font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
+  .row2 { display: flex; gap: 10px; }
+  .row2 button { flex: 1; width: auto; margin: 12px 0; padding: 14px 10px; font-size: 17px; }
 </style>
 </head>
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada · <strong>v2.1 · pausa falsa + rescate</strong></p>
+<p class="sub"><strong>v3 · reproductor de referencia</strong> — cola, ⏮⏯⏭ con semántica real, shuffle/repeat, seek y scrubber del lock screen · receta anti-bloqueo validada en iPhone · kit de diagnóstico en el desplegable final</p>
 
 <audio id="player" preload="auto" src="tone-a.wav" loop></audio>
 
-<h2>1 · Instrucciones</h2>
-<ol start="0">
-  <li><strong>(Control)</strong> Si ya hiciste el test v1, sáltate este paso: con el toggle <strong>OFF</strong>, reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que <strong>NO vuelve</strong> (comportamiento nativo).</li>
-  <li>Toggle <strong>ON</strong>. Pulsa <strong>▶</strong> y bloquea el iPhone con el tono sonando.</li>
-  <li>Bloqueado: pulsa <strong>⏸</strong> del widget → el título debería pasar a <strong>“⏸ En pausa (silencio activo)”</strong> (señal de que el handler corrió, no iOS).</li>
-  <li>Espera <strong>30&nbsp;s</strong> (o más). v2.1: al pulsarse el ⏸, el kit intenta <strong>revivir la sesión automáticamente</strong> dentro de la ventana de gracia (verás <em>rescueattempt</em> en el log). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
-  <li>Desbloquea y mira <strong>“reanudación real oculta”</strong> y <strong>“⏸ nativo mientras oculto”</strong>.</li>
-  <li>Repite también: pausa <strong>EN primer plano</strong>, bloquea, pulsa ▶ (valida el rescate del <em>visibilitychange</em>).</li>
-  <li>Anota resultados por separado en <strong>pestaña Safari</strong> y en la <strong>app instalada</strong>.</li>
-</ol>
+<section id="np">
+  <img id="npArt" src="icon-a.png" alt="Artwork de la pista">
+  <div id="npTitle" class="np-title">Pista A</div>
+  <div id="npArtist" class="np-artist">Lock Test</div>
+  <div id="npAlbum" class="np-album">Tonos de prueba</div>
+  <div class="seekwrap">
+    <input id="seekBar" type="range" min="0" max="20" step="0.1" value="0" aria-label="Posición de la pista">
+    <div class="times"><span id="tCur">0:00</span><span id="tRem">-0:20</span></div>
+  </div>
+  <div class="controls">
+    <button id="btnShuffle" class="ctl" type="button" aria-label="Aleatorio">🔀</button>
+    <button id="btnPrev" class="ctl" type="button" aria-label="Anterior">⏮</button>
+    <button id="btnPlayPause" class="ctl main" type="button" aria-label="Reproducir o pausar">▶</button>
+    <button id="btnNext" class="ctl" type="button" aria-label="Siguiente">⏭</button>
+    <button id="btnRepeat" class="ctl" type="button" aria-label="Repetición">🔁</button>
+  </div>
+</section>
 
-<h2>2 · Controles</h2>
-<label class="toggle"><input type="checkbox" id="chkFakePause"> <strong>🤫 Modo pausa falsa</strong><br>
-<small>ON: ⏸/▶ del lock screen secuestrados + silencio.wav en loop · OFF: pausa nativa (control v1)</small></label>
-<button id="btnPlay">▶ Reproducir</button>
-<button id="btnPause" class="sec">⏸ Pausar</button>
-<button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
-<button id="btnReset" class="sec">Reiniciar datos</button>
+<h2>Cola</h2>
+<div id="queueList"></div>
 
-<h2>3 · Resultados</h2>
-<div id="results">
-  <table>
-    <tbody>
-      <tr><td>Wraps total</td><td class="num big" id="cWraps">0</td></tr>
-      <tr><td>Wraps mientras oculto 🔒</td><td class="num big" id="cWrapsH">0</td></tr>
-      <tr><td>Srcswaps mientras oculto</td><td class="num" id="cSwapsH">0</td></tr>
-      <tr><td>⏭ nexttrack pulsado (total / oculto)</td><td class="num" id="cNext">0 / 0</td></tr>
-      <tr><td>⏮ previoustrack (total / oculto)</td><td class="num" id="cPrev">0 / 0</td></tr>
-      <tr><td>⏸ fakepause (total / oculto)</td><td class="num" id="cFakePause">0 / 0</td></tr>
-      <tr><td>▶ fakeplay (total / oculto)</td><td class="num" id="cFakePlay">0 / 0</td></tr>
-      <tr><td>reanudación real oculta</td><td class="num big" id="cResumeOk">0</td></tr>
-      <tr><td>⏸ nativo mientras oculto (malo)</td><td class="num" id="cNativePause">0</td></tr>
-      <tr><td>🚑 revivido tras pausa nativa</td><td class="num" id="cRevive">0</td></tr>
-      <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
-    </tbody>
-  </table>
-  <div id="verdict" class="verdict none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
-  <div id="pauseverdict" class="verdict none">Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.</div>
-</div>
+<details id="diag">
+  <summary>🧰 Kit de diagnóstico v2.1 — protocolo, contadores, veredictos y log</summary>
 
-<details>
-  <summary>Log en bruto (últimos 40 eventos)</summary>
-  <pre id="rawlog">— sin eventos —</pre>
+  <h2>Protocolo en el iPhone</h2>
+  <ol start="0">
+    <li><strong>(Control)</strong> Con el toggle <strong>OFF</strong>: reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que <strong>NO vuelve</strong> (comportamiento nativo).</li>
+    <li>Toggle <strong>ON</strong>. Pulsa <strong>▶</strong> y bloquea el iPhone con el tono sonando.</li>
+    <li>Bloqueado: pulsa <strong>⏸</strong> del widget → el título debería pasar a <strong>“⏸ En pausa (silencio activo)”</strong> (señal de que el handler corrió, no iOS).</li>
+    <li>Espera <strong>30&nbsp;s</strong> (o más). v2.1: al pulsarse el ⏸, el kit intenta <strong>revivir la sesión automáticamente</strong> dentro de la ventana de gracia (verás <em>rescueattempt</em> en el log). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
+    <li><strong>v3 · scrubber</strong>: con el móvil bloqueado y el tono sonando, arrastra el <strong>scrubber del widget</strong> → la posición de la pista debe moverse (única pieza nueva aún sin validar en iPhone).</li>
+    <li>Desbloquea y mira <strong>“reanudación real oculta”</strong> y <strong>“⏸ nativo mientras oculto”</strong>.</li>
+    <li>Repite también: pausa <strong>EN primer plano</strong>, bloquea, pulsa ▶ (valida el rescate del <em>visibilitychange</em>). Anota resultados por separado en <strong>pestaña Safari</strong> y en la <strong>app instalada</strong>.</li>
+  </ol>
+
+  <h2>Modo y controles del kit</h2>
+  <label class="toggle"><input type="checkbox" id="chkFakePause"> <strong>🤫 Modo pausa falsa</strong><br>
+  <small>ON: ⏸/▶ del lock screen secuestrados + silencio.wav en loop · OFF: pausa nativa (control v1)</small></label>
+  <div class="row2">
+    <button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
+    <button id="btnReset" class="sec">Reiniciar datos</button>
+  </div>
+
+  <h2>Resultados</h2>
+  <div id="results">
+    <table>
+      <tbody>
+        <tr><td>Wraps total</td><td class="num big" id="cWraps">0</td></tr>
+        <tr><td>Wraps mientras oculto 🔒</td><td class="num big" id="cWrapsH">0</td></tr>
+        <tr><td>Srcswaps mientras oculto</td><td class="num" id="cSwapsH">0</td></tr>
+        <tr><td>⏭ nexttrack pulsado (total / oculto)</td><td class="num" id="cNext">0 / 0</td></tr>
+        <tr><td>⏮ previoustrack (total / oculto)</td><td class="num" id="cPrev">0 / 0</td></tr>
+        <tr><td>⏸ fakepause (total / oculto)</td><td class="num" id="cFakePause">0 / 0</td></tr>
+        <tr><td>▶ fakeplay (total / oculto)</td><td class="num" id="cFakePlay">0 / 0</td></tr>
+        <tr><td>reanudación real oculta</td><td class="num big" id="cResumeOk">0</td></tr>
+        <tr><td>⏸ nativo mientras oculto (malo)</td><td class="num" id="cNativePause">0</td></tr>
+        <tr><td>🚑 revivido tras pausa nativa</td><td class="num" id="cRevive">0</td></tr>
+        <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
+      </tbody>
+    </table>
+    <div id="verdict" class="verdict none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
+    <div id="pauseverdict" class="verdict none">Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.</div>
+  </div>
+
+  <details>
+    <summary>Log en bruto (últimos 40 eventos)</summary>
+    <pre id="rawlog">— sin eventos —</pre>
+  </details>
 </details>
 
-<footer>LockTest v2.1 · pausa falsa + rescate agresivo · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
+<footer>LockTest <strong>v3 · reproductor de referencia</strong> · receta anti-bloqueo validada (loop + wrap + re-registro + pausa falsa + rescate v2.1) · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
   'use strict';
 
+  /* ---------- v3 · modelo de pistas ---------- */
+  // Duraciones DISTINTAS a propósito (20/20/24/16 s): el código nunca asume
+  // una duración fija — el detector de wrap usa player.duration SIEMPRE.
+  var TRACKS = [
+    { id: 'a', src: 'tone-a.wav', title: 'Pista A', artist: 'Lock Test', album: 'Tonos de prueba', art: 'icon-a.png', hz: 440, dur: 20 },
+    { id: 'b', src: 'tone-b.wav', title: 'Pista B', artist: 'Lock Test', album: 'Tonos de prueba', art: 'icon-b.png', hz: 660, dur: 20 },
+    { id: 'c', src: 'tone-c.wav', title: 'Pista C', artist: 'Lock Test', album: 'Tonos de prueba', art: 'icon-c.png', hz: 392, dur: 24 },
+    { id: 'd', src: 'tone-d.wav', title: 'Pista D', artist: 'Lock Test', album: 'Tonos de prueba', art: 'icon-d.png', hz: 294, dur: 16 }
+  ];
+  var queue = [0, 1, 2, 3];   // cola = índices de TRACKS
+
   var LOG_KEY = 'locktest-log';
   var CNT_KEY = 'locktest-counters';
-  var FAKE_KEY = 'locktest-fakepause';   // toggle "Modo pausa falsa" ('on'/'off')
+  var FAKE_KEY = 'locktest-fakepause';   // toggle "Modo pausa falsa" ('On'/'off')
   var LOG_CAP = 500;
 
   var player = document.getElementById('player');
   var chkFakePause = document.getElementById('chkFakePause');
-  var current = 'a';   // pista actual: 'a' = 440 Hz, 'b' = 660 Hz, 'silence' = pausa falsa
+  var npCard = document.getElementById('np');
+  var npArt = document.getElementById('npArt');
+  var npTitle = document.getElementById('npTitle');
+  var npArtist = document.getElementById('npArtist');
+  var npAlbum = document.getElementById('npAlbum');
+  var seekBar = document.getElementById('seekBar');
+  var tCur = document.getElementById('tCur');
+  var tRem = document.getElementById('tRem');
+  var btnPlayPause = document.getElementById('btnPlayPause');
+  var btnPrev = document.getElementById('btnPrev');
+  var btnNext = document.getElementById('btnNext');
+  var btnShuffle = document.getElementById('btnShuffle');
+  var btnRepeat = document.getElementById('btnRepeat');
+  var queueList = document.getElementById('queueList');
+
+  var current = 'a';    // pista actual: id de TRACKS | 'silence' (pausa falsa)
+  var queueIdx = 0;    // posición en la cola de la pista actual (state.queueIdx)
   var lastTime = 0;    // último currentTime visto en 'timeupdate'
   var log = [];
 
-  /* ---------- estado del modo "pausa falsa" (v2) ---------- */
+  /* ---------- estado del modo "pausa falsa" (v2, intacto) ---------- */
   var fakePauseOn = true;        // toggle ON por defecto: handlers ⏸/▶ secuestrados
   var userPaused = false;        // estamos en pausa falsa: suena el silencio
   var savedTime = 0;             // posición de la pista en el momento de pausar
-  var lastMusicTrack = 'a';     // pista ('a'|'b') anterior a entrar en silencio
+  var lastMusicTrack = 'a';     // pista anterior a entrar en silencio
+  var lastMusicQueueIdx = 0;     // su posición en la cola
+  var lastTrackDuration = 0;     // duración de la PISTA al pausar (para congelar el scrubber)
   var silenceViaRescue = false;  // el silencio solo fue rescate de primer plano
   var pendingFakeResume = false; // 'fakeplay' oculto a la espera de su 'playing'
+  var pendingRestore = 0;        // posición a restaurar en el próximo 'loadedmetadata' (v2 · exitFakePlay)
   // v2.1 · rescate agresivo tras pausa nativa oculta: el proceso web sigue
   // vivo una "ventana de gracia" tras la pausa (los controles responden un
   // pequeño tiempo y luego se congelan). En esa ventana: silencio + play().
@@ -195,6 +349,15 @@
   var rescueTries = 0;
   var wasNativeDead = false;
   var RESCUE_DELAYS = [250, 500, 1000, 2000, 4000, 8000, 15000, 30000];
+
+  /* ---------- estado v3 del reproductor ---------- */
+  var shuffleOn = false;        // shuffle: siguiente aleatorio DISTINTO de la actual
+  var repeatMode = 'all';       // 'off' | 'all' | 'one' (por defecto TODAS: igual que la v2, el wrap nunca deja de avanzar)
+  var dragging = false;         // el drag del seek bar no pelea con 'timeupdate'
+  var frozenPosition = false;   // pausa falsa: setPositionState congelado
+  var lastPosPushAt = 0;        // throttle ~1 Hz de setPositionState
+  var lastShowPlay = null;     // cache del icono ⏯
+  var lastRepIcon = '';         // cache del icono de repeat
 
   function freshCounters() {
     return {
@@ -269,7 +432,7 @@
     render();
   }
 
-  /* ---------- cambio de pista (mismo camino para el wrap y para ⏭/⏮) ---------- */
+  /* ---------- helpers ---------- */
 
   function safePlay() {
     try {
@@ -278,22 +441,92 @@
     } catch (e) {}
   }
 
-  function switchTrack() {
-    // v2: saltar mientras se está en pausa falsa = despausar y cambiar de
-    // pista desde la base correcta (si no, quedaría "userPaused" con música
-    // sonando y el ▶ posterior restauraría la pista equivocada).
+  function trackOf(id) {   // pista por id ('a'..'d'); nunca falla
+    for (var i = 0; i < TRACKS.length; i++) if (TRACKS[i].id === id) return TRACKS[i];
+    return TRACKS[0];
+  }
+
+  /* ---------- v3 · cambio de pista (mismo camino para el wrap, ⏭/⏮ y la cola) ---------- */
+
+  // Saltar (wrap, botones, tap en cola): cambiar src + seguir SONANDO.
+  // v2 · switchTrack: saltar mientras se está en pausa falsa = despausar y
+  // cambiar de pista desde la base correcta (si no, quedaría "userPaused"
+  // con música sonando y el ▶ posterior restauraría la pista equivocada).
+  function playQueuePos(pos) {
     if (current === 'silence') {
       userPaused = false;
       silenceViaRescue = false;
-      current = lastMusicTrack;
+      frozenPosition = false;
     }
-    current = (current === 'a') ? 'b' : 'a';
-    player.src = (current === 'a') ? 'tone-a.wav' : 'tone-b.wav';
-    player.loop = true;   // loop persiste tras el swap, lo reafirmamos
+    queueIdx = pos;
+    current = TRACKS[queue[pos]].id;
+    pendingRestore = 0;
     lastTime = 0;
+    player.src = TRACKS[queue[pos]].src;
+    player.loop = true;   // loop persiste tras el swap, lo reafirmamos
+    seekBar.disabled = false;
     safePlay();
     registerHandlers();  // re-registro de MediaSession tras el swap
     logEvent('srcswap');
+    syncState();
+    updateControls();
+    updateNowPlaying();
+  }
+
+  function playTrack(posOrId) {   // hook: posición de cola (number) o id de pista ('c')
+    var i;
+    if (typeof posOrId === 'string') {
+      for (i = 0; i < queue.length; i++) {
+        if (TRACKS[queue[i]].id === posOrId) return playQueuePos(i);
+      }
+      return;
+    }
+    if (typeof posOrId === 'number' && posOrId >= 0 && posOrId < queue.length) {
+      return playQueuePos(Math.floor(posOrId));
+    }
+  }
+
+  // ⏭ siguiente: avanzar cola (wrap al final). Con shuffle: aleatorio
+  // DISTINTO de la actual. No mira repeat-one: es una acción DEL USUARIO.
+  function doNext() {
+    playQueuePos(shuffleOn ? randomOtherPos() : (queueIdx + 1) % queue.length);
+  }
+
+  // ⏮ previo con semántica real: > 3 s → reiniciar la pista; si no,
+  // pista anterior de la cola (wrap al principio). En pausa falsa no hay
+  // "posición" que reiniciar: va directo a la pista anterior.
+  function doPrev() {
+    if (current !== 'silence' && isFinite(player.duration) && player.duration > 0 && player.currentTime > 3) {
+      applySeek(0);
+      return;
+    }
+    playQueuePos((queueIdx - 1 + queue.length) % queue.length);
+  }
+
+  // shuffle: posición aleatoria de la cola cuya PISTA sea DISTINTA de la
+  // actual (con fallback determinista si la cola fuera degenerada).
+  function randomOtherPos() {
+    var curTrack = queue[queueIdx];
+    for (var i = 0; i < 8; i++) {
+      var p = Math.floor(Math.random() * queue.length);
+      if (queue[p] !== curTrack) return p;
+    }
+    return (queueIdx + 1) % queue.length;
+  }
+
+  // Avance AUTOMÁTICO por wrap (la única vía de avance automático, receta
+  // #2). Respeta repeat y shuffle:
+  //   repeat-una  → NO avanza (el elemento ya loop-ea la misma pista)
+  //   shuffle     → aleatorio distinto de la actual
+  //   repeat-todas → siguiente de la cola con wrap
+  //   repeat-off  → siguiente; al FIN de cola: pausa falsa ("fin de lista",
+  //                 misma maquinaria validada del ⏸, nada nuevo bajo el sol)
+  function advanceAuto() {
+    if (repeatMode === 'one') return;
+    if (shuffleOn) { playQueuePos(randomOtherPos()); return; }
+    if (queueIdx + 1 < queue.length) { playQueuePos(queueIdx + 1); return; }
+    if (repeatMode === 'all') { playQueuePos(0); return; }
+    enterFakePause('auto');
   }
 
   /* ---------- v2: pausa falsa (silencio activo en vez de pausa real) ---------- */
@@ -301,39 +534,54 @@
   // "Pausar" SIN pausar el elemento: cambia a silence.wav en loop. La sesión
   // de audio sigue viva porque algo (inaudible) sigue SONANDO: iOS no tiene
   // sesión que derribar. NUNCA se pausa el elemento aquí.
-  function enterFakePause(origen) {   // origen: 'handler' | 'button' | 'rescue'
+  function enterFakePause(origen) {   // origen: 'handler' | 'button' | 'rescue' | 'auto'
     if (current !== 'silence') {
       lastMusicTrack = current;             // pista a la que volver
+      lastMusicQueueIdx = queueIdx;         // y su posición en la cola
       savedTime = player.currentTime || 0;  // posición en el momento de pausar
+      lastTrackDuration = player.duration;  // duración de la PISTA (no del silencio)
     }
     userPaused = true;
     silenceViaRescue = (origen === 'rescue');
+    pendingFakeResume = false;   // una pausa nueva invalida una reanudación pendiente
+    pendingRestore = 0;
     current = 'silence';
     lastTime = 0;
+    frozenPosition = true;       // el scrubber se congela YA (fijación única abajo)
     player.src = 'silence.wav';
     player.loop = true;    // loop ya era true; se reafirma
     safePlay();
     registerHandlers();    // metadata "⏸ En pausa (silencio activo)" + handlers
+    // setPositionState UNA vez: position = savedTime con la duración de la
+    // PISTA PAUSADA (no la del silencio). Después: congelado (ni en los
+    // wraps del silencio ni en los 'playing' del silencio se vuelve a fijar).
+    pushPosition(lastTrackDuration, savedTime);
+    freezeSeekUI();
     logEvent('fakepause', { via: origen });
+    syncState();
+    updateControls();
+    updateNowPlaying();
   }
 
   // "Reproducir" tras una pausa falsa: vuelve a la pista anterior en la
   // posición guardada (restaurada en cuanto la pista tenga metadata).
   function exitFakePlay(origen) {   // origen: 'handler' | 'button'
-    current = (lastMusicTrack === 'b') ? 'b' : 'a';
+    queueIdx = lastMusicQueueIdx;
+    current = lastMusicTrack;
     userPaused = false;
     silenceViaRescue = false;
+    frozenPosition = false;     // al salir, el scrubber vuelve con la pista real
     lastTime = 0;
-    player.src = (current === 'a') ? 'tone-a.wav' : 'tone-b.wav';
+    pendingRestore = savedTime;  // se aplica en 'loadedmetadata' (receta v2)
+    player.src = trackOf(current).src;
     player.loop = true;
-    // posición guardada: solo aplicable con la pista ya cargada
-    player.addEventListener('loadedmetadata', function onMeta() {
-      player.removeEventListener('loadedmetadata', onMeta);
-      try { player.currentTime = savedTime; } catch (e) {}
-    });
+    seekBar.disabled = false;
     safePlay();
-    registerHandlers();    // metadata "Pista A/B — N Hz"
+    registerHandlers();    // metadata de la pista restaurada
     logEvent('fakeplay', { via: origen });
+    syncState();
+    updateControls();
+    updateNowPlaying();
   }
 
   // v2.1 · RESCATE AGRESIVO: iOS pausa el elemento nativamente pese al
@@ -346,12 +594,17 @@
     if (rescueTries >= RESCUE_DELAYS.length) return;
     logEvent('rescueattempt', { n: rescueTries + 1 });
     if (current !== 'silence') {
-      lastMusicTrack = (current === 'b') ? 'b' : 'a';
+      lastMusicTrack = current;
+      lastMusicQueueIdx = queueIdx;
       savedTime = player.currentTime || 0;
+      lastTrackDuration = player.duration;
       current = 'silence';
       lastTime = 0;
+      frozenPosition = true;
       player.src = 'silence.wav';
       registerHandlers();
+      pushPosition(lastTrackDuration, savedTime);   // fijar el scrubber UNA vez
+      freezeSeekUI();
     }
     userPaused = true;          // quedamos "en pausa" (silencio activo)
     silenceViaRescue = true;    // el contrapeso pausará al volver a visible
@@ -359,6 +612,76 @@
     var delay = RESCUE_DELAYS[rescueTries];
     rescueTries++;
     rescueTimer = setTimeout(tryRescue, delay);
+    syncState();
+    updateControls();
+    updateNowPlaying();
+  }
+
+  /* ---------- v3 · seek (UI + seekto del lock screen), SIEMPRE clamped ---------- */
+
+  function applySeek(t) {
+    if (current === 'silence') {
+      // seekto del lock screen durante la pausa falsa: mueve la posición
+      // CONGELADA de la pista pausada (el silencio sigue sonando; el
+      // elemento nunca se pausa ni se sale del silencio).
+      var pd = lastTrackDuration;
+      if (!isFinite(pd) || pd <= 0 || !isFinite(t)) return;
+      if (t < 0) t = 0;
+      if (t > pd) t = pd;
+      savedTime = t;
+      freezeSeekUI();
+      pushPosition(pd, savedTime);
+      syncState();
+      return;
+    }
+    var d = player.duration;
+    if (!isFinite(d) || d <= 0 || !isFinite(t)) return;
+    if (t < 0) t = 0;
+    if (t > d) t = d;
+    try { player.currentTime = t; } catch (e) {}
+    lastTime = player.currentTime;   // patrón v2 (seekto): evita un wrap fantasma
+    updateSeekUI();
+    pushPosition(player.duration, player.currentTime);
+  }
+
+  /* ---------- v3 · setPositionState (la pieza que mueve el scrubber nativo) ---------- */
+
+  // Clamped a [0, duration] + try/catch: setPositionState LANZA si duration
+  // no es finito o position > duration. playbackRate: 1 (nunca variamos).
+  function pushPosition(dur, pos) {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
+    if (typeof navigator.mediaSession.setPositionState !== 'function') return;
+    if (!isFinite(dur) || dur <= 0) return;
+    if (!isFinite(pos) || pos < 0) pos = 0;
+    if (pos > dur) pos = dur;
+    try {
+      navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: pos });
+    } catch (e) {}
+  }
+
+  /* ---------- v3 · seek bar en la UI ---------- */
+
+  function updateSeekUI() {
+    if (current === 'silence') return;   // congelado: manda freezeSeekUI()
+    if (dragging) return;                // durante el drag no se pelea con timeupdate
+    var d = player.duration;
+    var c = player.currentTime;
+    if (!isFinite(d) || d <= 0) return;
+    seekBar.value = String(c);
+    tCur.textContent = fmtTime(c);
+    tRem.textContent = fmtTime(c - d);
+  }
+
+  // Pausa falsa: la barra queda clavada en savedTime con la DURACIÓN DE LA
+  // PISTA PAUSADA (igual que el scrubber del lock screen) y deshabilitada.
+  function freezeSeekUI() {
+    var d = lastTrackDuration;
+    if (!isFinite(d) || d <= 0) return;
+    seekBar.disabled = true;
+    seekBar.max = String(d);
+    seekBar.value = String(savedTime);
+    tCur.textContent = fmtTime(savedTime);
+    tRem.textContent = fmtTime(savedTime - d);
   }
 
   /* ---------- MediaSession ---------- */
@@ -368,26 +691,30 @@
     var ms = navigator.mediaSession;
 
     try {
+      // v3: metadata por pista con artwork PROPIO (icon-a/b/c/d), título,
+      // artista y álbum. En pausa falsa: artwork y álbum de la pista
+      // pausada + el título "⏸ En pausa (silencio activo)" (señal v2).
+      var tr = trackOf(current);
+      var lt = trackOf(lastMusicTrack);
       ms.metadata = new MediaMetadata({
-        title: (current === 'silence')
-          ? '⏸ En pausa (silencio activo)'
-          : ((current === 'a') ? 'Pista A — 440 Hz' : 'Pista B — 660 Hz'),
+        title: (current === 'silence') ? '⏸ En pausa (silencio activo)' : tr.title,
         artist: 'Lock Test',
-        artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }]
+        album: (current === 'silence') ? lt.album : tr.album,
+        artwork: [{ src: (current === 'silence') ? lt.art : tr.art, sizes: '192x192', type: 'image/png' }]
       });
     } catch (e) {}
 
     try {
       ms.setActionHandler('nexttrack', function () {
         logEvent('nexttrack');
-        switchTrack();
+        doNext();   // v3: semántica real (cola + wrap + shuffle)
       });
     } catch (e) {}
 
     try {
       ms.setActionHandler('previoustrack', function () {
         logEvent('previoustrack');
-        switchTrack();
+        doPrev();   // v3: semántica real (> 3 s reinicia, si no anterior)
       });
     } catch (e) {}
 
@@ -396,8 +723,7 @@
         logEvent('seekto');
         try {
           if (details && typeof details.seekTime === 'number' && isFinite(details.seekTime)) {
-            player.currentTime = details.seekTime;
-            lastTime = player.currentTime;
+            applySeek(details.seekTime);   // v3: clamped dentro (pista o pausa congelada)
           }
         } catch (e2) {}
       });
@@ -410,9 +736,11 @@
 
     // ---- v2 · modo "pausa falsa" (solo con el toggle ON) ----
     // El ⏸ del lock screen NO pausa el elemento: entra en silencio.wav en
-    // loop (la sesión sigue viva porque algo sigue sonando). El ▶ vuelve a la
-    // pista en la posición guardada. CRÍTICO igual que el resto: van DENTRO
-    // de registerHandlers() para aprovechar el re-registro en cada 'playing'.
+    // loop (la sesión sigue viva porque algo sigue sonando). El ▶ vuelve a
+    // la pista anterior en la posición guardada (savedTime, restaurada en
+    // 'loadedmetadata' con la metadata de la pista). CRÍTICO igual que el
+    // resto: van DENTRO de registerHandlers() para aprovechar el
+    // re-registro en cada 'playing'.
     if (fakePauseOn) {
       try {
         ms.setActionHandler('pause', function () {
@@ -451,6 +779,12 @@
   // "Now Playing": re-registrar en CADA 'playing'.
   player.addEventListener('playing', function () {
     registerHandlers();
+    // v3: setPositionState en cada 'playing' — salvo en pausa falsa, donde
+    // el scrubber está congelado (la fijación única ya se hizo al entrar).
+    if (!frozenPosition) {
+      lastPosPushAt = Date.now();
+      pushPosition(player.duration, player.currentTime);
+    }
     // v2: había un 'fakeplay' oculto pendiente y el elemento ARRANCÓ de
     // verdad ⇒ el ▶ del lock screen reanudó tras pausar bloqueado.
     if (pendingFakeResume) {
@@ -469,9 +803,10 @@
       saveState();
       render();
     }
+    updateControls();
   });
 
-  player.addEventListener('play', function () { logEvent('play'); });
+  player.addEventListener('play', function () { logEvent('play'); updateControls(); });
   player.addEventListener('pause', function () {
     // LA SEÑAL DE MUERTE: iOS pausó el elemento NATIVAMENTE pese al handler.
     if (document.visibilityState === 'hidden') {
@@ -488,10 +823,13 @@
       if (rescueTimer) clearTimeout(rescueTimer);
       tryRescue();
     }
+    updateControls();
   });
   player.addEventListener('ended', function () { logEvent('ended'); });
 
-  // Detección de wrap (corazón del test): el loop saltó de ~20 s a 0:00.
+  // Detección de wrap (corazón del test): el loop saltó de ~final a 0:00.
+  // v3: cada pista tiene su PROPIA duración (16–24 s); la comparación es
+  // siempre relativa a player.duration, nunca a una constante.
   player.addEventListener('timeupdate', function () {
     var dur = player.duration;
     var cur = player.currentTime;
@@ -503,10 +841,38 @@
         return;
       }
       logEvent('wrap', { track: current });
-      switchTrack();   // emula "siguiente pista"
+      advanceAuto();   // respeta repeat (una/todas/off) y shuffle
+      // repeat-una: no hubo avance; base nueva para el MISMO loop (si no,
+      // cada timeupdate re-detectaría el wrap). El resto de caminos ya
+      // puso lastTime = 0 dentro de playQueuePos/enterFakePause.
+      if (current !== 'silence') lastTime = 0;
       return;
     }
     lastTime = cur;
+    if (current !== 'silence') updateSeekUI();
+    // v3: setPositionState throttled a ~1 Hz (nunca en pausa falsa: congelado).
+    if (!frozenPosition) {
+      var now = Date.now();
+      if (now - lastPosPushAt >= 1000) {
+        lastPosPushAt = now;
+        pushPosition(player.duration, player.currentTime);
+      }
+    }
+  });
+
+  // v3: al cargar la metadata de cada pista refresca el max de la barra y
+  // aplica la posición restaurada (v2 lo hacía con un listener de un solo
+  // uso en exitFakePlay; misma semántica, ahora en un único sitio).
+  player.addEventListener('loadedmetadata', function () {
+    if (current === 'silence') return;
+    var d = player.duration;
+    if (isFinite(d) && d > 0) seekBar.max = String(d);
+    if (pendingRestore > 0) {
+      try { player.currentTime = pendingRestore; } catch (e) {}
+      pendingRestore = 0;
+    }
+    seekBar.disabled = false;
+    updateSeekUI();
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -530,37 +896,84 @@
       silenceViaRescue = false;
       try { player.pause(); } catch (e) {}
     }
+    if (!hidden) { syncState(); updateControls(); }
   });
 
   /* ---------- controles ---------- */
 
-  document.getElementById('btnPlay').addEventListener('click', function () {
+  // ⏯: pausa falsa en primer plano (toggle ON) / pausa real (control v1),
+  // y reanudación desde cualquiera de las dos. Igual que los botones v2
+  // ▶/⏸, pero fusionados: registerHandlers() dentro del gesto del usuario.
+  btnPlayPause.addEventListener('click', function () {
     registerHandlers();   // dentro del gesto del usuario
     if (userPaused) {
       exitFakePlay('button');   // v2: salir de la pausa falsa
-    } else {
-      safePlay();
+      return;
     }
+    if (!player.paused) {
+      if (fakePauseOn) {
+        enterFakePause('button');   // v2: pausa falsa, el elemento NO se pausa
+      } else {
+        try { player.pause(); } catch (e) {}   // v1: pausa real (grupo de control)
+      }
+      return;
+    }
+    safePlay();   // v2 btnPlay: reanudar una pausa real
   });
 
-  document.getElementById('btnPause').addEventListener('click', function () {
-    if (fakePauseOn) {
-      enterFakePause('button');   // v2: pausa falsa, el elemento NO se pausa
-    } else {
-      try { player.pause(); } catch (e) {}   // v1: pausa real (grupo de control)
-    }
+  btnNext.addEventListener('click', function () {
+    logEvent('nexttrack', { via: 'button' });
+    doNext();
   });
+
+  btnPrev.addEventListener('click', function () {
+    logEvent('previoustrack', { via: 'button' });
+    doPrev();
+  });
+
+  // Shuffle y repeat: solo estado visible + respetado por el avance.
+  btnShuffle.addEventListener('click', function () {
+    shuffleOn = !shuffleOn;
+    syncState();
+    updateControls();
+  });
+
+  btnRepeat.addEventListener('click', function () {
+    repeatMode = (repeatMode === 'off') ? 'all' : (repeatMode === 'all') ? 'one' : 'off';
+    syncState();
+    updateControls();
+  });
+
+  // Seek bar: mientras dura el drag (flag dragging) timeupdate no la toca;
+  // 'input' solo previsualiza los tiempos y 'change' (soltar) aplica el seek.
+  seekBar.addEventListener('pointerdown', function () { dragging = true; });
+  seekBar.addEventListener('input', function () {
+    var v = parseFloat(seekBar.value);
+    var d = (current === 'silence') ? lastTrackDuration : player.duration;
+    if (!isFinite(v) || !isFinite(d) || d <= 0) return;
+    tCur.textContent = fmtTime(v);
+    tRem.textContent = fmtTime(v - d);
+  });
+  seekBar.addEventListener('change', function () {
+    dragging = false;
+    applySeek(parseFloat(seekBar.value));
+  });
+  seekBar.addEventListener('pointerup', function () {
+    setTimeout(function () { dragging = false; }, 0);   // por si 'change' no llegara
+  });
+  seekBar.addEventListener('pointercancel', function () { dragging = false; });
 
   // v2: cambiar el toggle re-registra (o retira) los handlers ⏸/▶ al vuelo.
   chkFakePause.addEventListener('change', function () {
     fakePauseOn = chkFakePause.checked;
     try { localStorage.setItem(FAKE_KEY, fakePauseOn ? 'on' : 'off'); } catch (e) {}
     registerHandlers();
+    syncState();
   });
 
   document.getElementById('btnWrap').addEventListener('click', function () {
     var d = player.duration;
-    var target = (isFinite(d) && d > 2) ? (d - 2) : 18; // 20 s - 2 s
+    var target = (isFinite(d) && d > 2) ? (d - 2) : 18; // duración - 2 s (fallback: pista de 20 s)
     try { player.currentTime = target; } catch (e) {}
   });
 
@@ -572,12 +985,95 @@
     render();
   });
 
+  /* ---------- v3 · panel now playing + cola ---------- */
+
+  function updateNowPlaying() {
+    var sil = (current === 'silence');
+    var tr = trackOf(sil ? lastMusicTrack : current);
+    npArt.src = tr.art;   // en pausa falsa: artwork de la pista pausada
+    npTitle.textContent = sil ? '⏸ En pausa' : tr.title;
+    npArtist.textContent = tr.artist;
+    npAlbum.textContent = tr.album;
+    npCard.classList.toggle('paused', sil);
+    document.title = sil ? '⏸ En pausa — LockTest' : (tr.title + ' — ' + tr.artist);
+  }
+
+  function updateControls() {
+    var showPlay = userPaused || player.paused;
+    if (showPlay !== lastShowPlay) {
+      btnPlayPause.textContent = showPlay ? '▶' : '⏸';
+      lastShowPlay = showPlay;
+    }
+    btnShuffle.classList.toggle('on', shuffleOn);
+    btnRepeat.classList.toggle('on', repeatMode !== 'off');
+    var repIcon = (repeatMode === 'one') ? '🔂' : '🔁';
+    if (repIcon !== lastRepIcon) {
+      btnRepeat.textContent = repIcon;
+      lastRepIcon = repIcon;
+    }
+    var rows = queueList.children;
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('now', Number(rows[i].getAttribute('data-pos')) === queueIdx);
+    }
+  }
+
+  function renderQueue() {
+    queueList.textContent = '';
+    for (var p = 0; p < queue.length; p++) {
+      (function (pos) {
+        var tr = TRACKS[queue[pos]];
+        var b = document.createElement('button');
+        b.className = 'qrow';
+        b.type = 'button';
+        b.setAttribute('data-pos', String(pos));
+        b.innerHTML =
+          '<img class="qart" src="' + tr.art + '" alt="">' +
+          '<span class="qt"><span class="qtt">' + tr.title + '</span>' +
+          '<span class="qta">' + tr.artist + '</span></span>' +
+          '<span class="qd">' + fmtTime(tr.dur) + '</span>';
+        b.addEventListener('click', function () { playQueuePos(pos); });
+        queueList.appendChild(b);
+      })(p);
+    }
+  }
+
+  /* ---------- estado vivo para el hook de depuración ---------- */
+
+  function state() {   // snapshot; los campos viven además en state.* (syncState)
+    return {
+      current: current, queueIdx: queueIdx, queue: queue.slice(),
+      shuffle: shuffleOn, repeat: repeatMode, userPaused: userPaused,
+      savedTime: savedTime, silenceViaRescue: silenceViaRescue,
+      fakePauseOn: fakePauseOn, lastMusicTrack: lastMusicTrack
+    };
+  }
+
+  function syncState() {
+    state.current = current;
+    state.queueIdx = queueIdx;
+    state.queue = queue;
+    state.shuffle = shuffleOn;
+    state.repeat = repeatMode;
+    state.userPaused = userPaused;
+    state.savedTime = savedTime;
+    state.silenceViaRescue = silenceViaRescue;
+    state.fakePauseOn = fakePauseOn;
+    state.lastMusicTrack = lastMusicTrack;
+  }
+
   /* ---------- panel de resultados ---------- */
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
   function fmtClock(t) {
     var d = new Date(t);
     return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  }
+  function fmtTime(t) {
+    if (!isFinite(t)) return '—';
+    var neg = t < 0;
+    if (neg) t = -t;
+    t = Math.floor(t);
+    return (neg ? '-' : '') + Math.floor(t / 60) + ':' + two(t % 60);
   }
   function setText(id, txt) { document.getElementById(id).textContent = txt; }
 
@@ -627,7 +1123,7 @@
     document.getElementById('rawlog').textContent = tail.length
       ? tail.map(function (e) {
           return fmtClock(e.t) + '  ' + e.type + (e.track ? ' [' + e.track + ']' : '') +
-            (e.via ? ' via ' + e.via : '') + '  (' + e.visible + ')';
+            (e.via ? ' via ' + e.via : '') + (e.n ? ' #' + e.n : '') + '  (' + e.visible + ')';
         }).join('\n')
       : '— sin eventos —';
   }
@@ -636,15 +1132,25 @@
 
   loadState();
   chkFakePause.checked = fakePauseOn;   // refleja el toggle persistido
+  player.loop = true;                   // receta: loop SIEMPRE
+  seekBar.max = String(TRACKS[queue[queueIdx]].dur);   // provisional; 'loadedmetadata' manda
+  renderQueue();
+  syncState();
+  updateControls();
+  updateNowPlaying();   // document.title sigue la pista actual
   render();
 
   /* ---------- hook de depuración (smoke test en escritorio) ---------- */
 
   window.__locktest = {
+    playTrack: playTrack,       // (posiciónDeCola | idDePista)
+    next: doNext,              // ⏭: cola con wrap (o aleatorio con shuffle)
+    prev: doPrev,               // ⏮: >3 s reinicia; <3 s pista anterior
+    seek: applySeek,            // (segundos) — clamped
     enterFakePause: enterFakePause,
     exitFakePlay: exitFakePlay,
     player: player,
-    state: function () { return { current: current, userPaused: userPaused, savedTime: savedTime }; }
+    state: state               // state() snapshot · state.* campos vivos (state.queueIdx)
   };
 })();
 </script>

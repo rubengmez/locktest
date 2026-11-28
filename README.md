@@ -1,6 +1,6 @@
 # 🔒 LockTest — ¿Sigue vivo tu JavaScript con el iPhone bloqueado?
 
-Kit de diagnóstico **autocontenido** (un HTML + tres WAV + dos PNG generados
+Kit de diagnóstico **autocontenido** (un HTML + cinco WAV + seis PNG generados
 por scripts Node sin dependencias; sin CDN, sin frameworks, sin build step)
 que responde a una pregunta concreta de iOS:
 
@@ -15,14 +15,22 @@ humano en su iPhone. La respuesta condiciona la arquitectura de una app de
 música web: si el JS muere al bloquear, no puedes confiar en saltos de pista
 "reales" gestionados por código.
 
+> **v3**: la receta ya está VALIDADA empíricamente en un iPhone real, y el
+> kit es ahora además un **reproductor de referencia** completo (cola,
+> shuffle/repeat, seek, scrubber del lock screen) — ver la sección
+> [v3 — Reproductor de referencia](#v3--reproductor-de-referencia).
+
 ## Qué mide exactamente
 
-La pista dura **20 s** y tiene `loop=true`. Cuando el loop "salta" de ~20 s a
+Cada pista tiene `loop=true` y su PROPIA duración (v3: 20/20/24/16 s — el
+código nunca asume una duración fija). Cuando el loop "salta" de ~final a
 0:00 se detecta un **wrap** (en `timeupdate`:
 `lastTime > duración*0.8 && currentTime < duración*0.2`). En ese momento el
-kit emula "siguiente pista": alterna entre `tone-a.wav` (440 Hz) y
-`tone-b.wav` (660 Hz) y sigue sonando. Dos tonos distintos → el cambio de
-pista se distingue **de oído**.
+kit hace "siguiente pista": avanza por la cola de 4 pistas
+(`tone-a.wav` 440 Hz, `tone-b.wav` 660 Hz, `tone-c.wav` 392 Hz,
+`tone-d.wav` 294 Hz) y sigue sonando. Cuatro tonos distintos → el cambio de
+pista se distingue **de oído**, y desde la v3 cada pista tiene además un
+artwork de un color distinto en el lock screen.
 
 - Si el JS sigue vivo con el móvil bloqueado, los wraps (y los srcswaps que
   provocan) se registran **mientras la página está oculta**
@@ -89,13 +97,17 @@ Extras de `registerHandlers()`: metadata con título según pista
 Repite el test **dos veces** (pestaña y app instalada): iOS puede comportarse
 distinto en cada modo. Anota ambos resultados.
 
-### Controles de la página
+### Controles de la página (v3)
 
-| Botón | Qué hace |
+| Control | Qué hace |
 |---|---|
-| **▶ Reproducir** | Gesto de usuario: `player.play()` + `registerHandlers()` |
-| **⏸ Pausar** | `player.pause()` |
-| **Forzar wrap en 2 s (debug)** | `player.currentTime = duración-2` — para verificar la lógica de wrap en escritorio en segundos, sin esperar 20 s |
+| **⏯** (grande) | Con el modo pausa falsa ON: entra/sale de la pausa falsa (silencio activo); con OFF: pausa/reanudación reales (control v1) |
+| **⏮** | Semántica real: si la pista lleva > 3 s → reinicia; si no → pista anterior de la cola |
+| **⏭** | Siguiente de la cola (wrap al final); con shuffle, aleatoria distinta de la actual |
+| **🔀 / 🔁** | Shuffle (aleatorio ≠ actual) y repeat off/todas/una, con estado visible; el avance por wrap los respeta |
+| **Seek bar** | Arrastrar = seek de verdad; durante el drag no pelea con `timeupdate` (flag `dragging`); tiempos transcurrido/restante |
+| **Cola** | Lista con mini-artwork, título y duración; la actual resaltada; tap = reproducir esa pista |
+| **Forzar wrap en 2 s (debug)** | `player.currentTime = duración-2` — para verificar la lógica de wrap en escritorio en segundos, sin esperar la duración real |
 | **Reiniciar datos** | Borra log y contadores de `localStorage` |
 
 ## Tabla de veredicto
@@ -206,18 +218,120 @@ mientras oculto — la señal de muerte) y, desde la v2.1, `reviveOkHidden`
 `fakepause`/`fakeplay` (con `via: handler | button | rescue`), `pausehandler`,
 `playhandler` y `rescueattempt` (con `n`, los reintentos de la ventana de gracia).
 
-> Nota de depuración: para el smoke test en escritorio, el IIFE expone
+> Nota de depuración (v2): para el smoke test en escritorio, el IIFE expone
 > `window.__locktest = { enterFakePause, exitFakePlay, player, state }`
-> — permite ejercitar la pausa falsa sin lock screen.
+> — permite ejercitar la pausa falsa sin lock screen. (En la v3 el hook
+> está extendido con `playTrack`, `next`, `prev` y `seek` — ver sección v3.)
+
+## v3 — Reproductor de referencia
+
+La v3 convierte el kit en un **reproductor completo y pulido** sin tocar NI
+UNA LÍNEA de la semántica validada en el iPhone: el reproductor es ahora el
+protagonista de la página y el kit de diagnóstico vive entero (protocolo,
+contadores, veredictos, log y toggle) en un `<details>` colapsado al final.
+
+### Qué añade
+
+- **Modelo de pistas y cola**: `TRACKS = [{id, src, title, artist, album,
+  art, hz, dur}×4]`; la cola es el array de índices (`state.queueIdx`) y
+  `document.title` sigue la pista actual. Las cuatro pistas tienen
+  duraciones DISTINTAS (20/20/24/16 s) a propósito: el código usa siempre
+  `player.duration`, nunca una constante.
+- **⏮/⏭ con semántica real**: prev reinicia la pista si lleva > 3 s y si no
+  va a la anterior de la cola; next avanza con wrap al final (con shuffle:
+  aleatoria distinta de la actual).
+- **Shuffle y repeat** (off / todas / una, con estado visible en los
+  botones): el avance automático por wrap los respeta — repeat-una NO
+  avanza (el elemento ya loop-ea la misma pista; el wrap se sigue contando
+  como diagnóstico), repeat-off al fin de cola entra en pausa falsa
+  automáticamente (`fakepause via 'auto'`: fin de lista nativo sin matar la
+  sesión).
+- **Seek bar en la UI** (input range 0..duración) con tiempos
+  transcurrido/restante, actualizada en `timeupdate`; mientras dura el drag
+  (flag `dragging`) la barra no pelea con `timeupdate`, y al soltar aplica
+  el seek (clamped).
+- **`navigator.mediaSession.setPositionState({duration, playbackRate: 1,
+  position})`** — la gran pieza que faltaba para parecer nativo: hace
+  aparecer y mover el **scrubber del lock screen**. Se llama en cada
+  `playing` y en `timeupdate` con throttle de ~1 Hz, siempre con position
+  clamped a [0, duration] y try/catch (lanza si position > duration).
+  Durante la pausa falsa se **congela**: al entrar en silencio se fija UNA
+  vez `position = savedTime` con la duración de la PISTA pausada (no la del
+  silencio) y no se vuelve a tocar (los wraps del silencio no actualizan);
+  al salir, el primer `playing` refresca con la pista real.
+- **Metadata por pista con artwork propio**: `icon-a/b/c/d.png` (naranja,
+  verde, azul, rojo — círculo+waveform del mismo diseño), más `title`,
+  `artist` y `album`. El título de pausa sigue siendo
+  **"⏸ En pausa (silencio activo)"** (señal visual validada en la v2).
+- **Pantalla now playing** oscura y nativa: artwork grande, título/artista/
+  álbum, seek bar, tiempos, ⏮ ⏯ ⏭ grandes + shuffle/repeat pequeños, y la
+  **cola visible** debajo (mini-art, título, duración; la actual
+  resaltada; tap = reproducir esa). Safe-areas respetadas.
+- **`seekto` del lock screen** con clamp — y durante la pausa falsa mueve la
+  posición CONGELADA de la pista pausada (el silencio sigue sonando).
+- **Diagnóstico colapsado** al final (`<details>`): protocolo, toggle
+  "🤫 Modo pausa falsa" (ON por defecto, persistido), botones
+  Reiniciar/Forzar wrap, panel de contadores, los dos veredictos y el log
+  en bruto — todo accesible, nada eliminado.
+- **Hook de depuración extendido**:
+  `window.__locktest = { playTrack, next, prev, seek, enterFakePause,
+  exitFakePlay, player, state }` — `state` es a la vez función (snapshot)
+  y objeto vivo (`state.queueIdx`, `state.current`, …);
+  `playTrack` acepta posición de cola (número) o id de pista (`'c'`).
+
+### Qué NO toca (la receta validada, intacta)
+
+1. **`player.loop = true` SIEMPRE** — `ended` nunca debe disparar; iOS
+   cierra la sesión de audio si un elemento termina naturalmente en
+   background. Se reafirma en cada swap de src.
+2. **Avance de pista SOLO por detección de wrap en `timeupdate`**
+   (`lastTime > dur*0.8 && cur < dur*0.2`), relativo a `player.duration`.
+3. **Handlers de MediaSession re-registrados en CADA `playing`** — iOS
+   ignora registros previos a "Now Playing".
+4. **`setActionHandler('seekbackward'/'seekforward', null)` explícitos** —
+   si no, iOS muestra ±10 s en vez de ⏮⏭.
+5. **`navigator.audioSession.type = 'playback'`** con feature-detect.
+6. **Pausa falsa**: `pause` → swap a `silence.wav` en loop (el elemento
+   NUNCA se pausa en background); `play` → vuelta a la pista en `savedTime`
+   (restaurado en `loadedmetadata`).
+7. **Rescate v2.1**: en el `pause` del ELEMENTO con
+   `document.visibilityState === 'hidden'` y toggle ON → `tryRescue()`
+   inmediato: silencio + `play()` con 8 reintentos (0,25 s → 30 s, eventos
+   `rescueattempt`), idempotente, cancelado al primer `playing` o al volver
+   a visible.
+8. **Contrapeso de batería**: visible + userPaused + silencio +
+   silenceViaRescue → pausa real en primer plano.
+9. **Guard del wrap durante el silencio**: el loop del silencio no cuenta,
+   no avanza, no logea.
+10. **Contadores persistidos en localStorage + log en bruto** — mismos
+    eventos, mismas claves (`locktest-log`, `locktest-counters`,
+    `locktest-fakepause`), mismos veredictos.
+
+### Protocolo de verificación en iPhone (v3)
+
+El protocolo v2.1 (pasos 0–6, pestaña y app instalada) se repite TAL CUAL;
+la v3 añade una comprobación nueva:
+
+| Paso | Acción | Señal esperada |
+|---|---|---|
+| 1–6 | Protocolo v2.1 completo (toggle ON/OFF, ⏸/▶/⏭ del lock screen, pausa en primer plano → bloqueo → ▶) | Idéntico a v2.1: título "⏸ En pausa (silencio activo)", tono que vuelve tras 30 s, ⏭ funcional, contadores vivos |
+| **7 (nuevo)** | Con el móvil bloqueado y el tono sonando, **arrastra el scrubber del widget** (ahora debería existir gracias a `setPositionState`) | La posición de la pista se mueve al soltar (llega como `seekto` con `seekTime` y se aplica clamped). **Es la única pieza nueva sin validar en iPhone** |
+| 8 (extra) | ⏮ con la pista a mitad → reinicia; ⏮ al empezar → pista anterior; artwork de color por pista en el lock screen | Semántica real de prev; el artwork cambia de color (naranja/verde/azul/rojo) con cada pista |
+
+Si el scrubber NO aparece o NO mueve la posición, el resto de la receta
+sigue siendo válida: solo `setPositionState` quedaría por revisar (p. ej.
+cadencia del throttle o duración no finita en el primer instante).
 
 ## Ficheros del kit
 
 | Fichero | Descripción |
 |---|---|
-| `index.html` | Todo el kit: UI en español + JS inline (sin dependencias) |
+| `index.html` | Todo el kit: reproductor v3 + UI en español + JS inline (sin dependencias) |
 | `manifest.webmanifest` | PWA: standalone, iconos 192/512 |
-| `icon-192.png`, `icon-512.png` | Generados por `icons.js` (PNG válido desde cero) |
+| `icon-192.png`, `icon-512.png` | Icono de la app — generados por `icons.js` (PNG válido desde cero) |
+| `icon-a.png` … `icon-d.png` | Artwork por pista (v3): círculo+waveform en naranja #FF7A1A, verde #30D358, azul #0A84FF y rojo #FF453A, 192×192 — generados por `icons.js` |
 | `tone-a.wav`, `tone-b.wav` | Generados por `gen-tone.js` (senoide 440/660 Hz, 20 s) |
+| `tone-c.wav`, `tone-d.wav` | Generados por `gen-tone.js` (v3: senoide 392 Hz 24 s ≈ 384 044 B; 294 Hz 16 s ≈ 256 044 B — duraciones distintas a propósito) |
 | `silence.wav` | Generado por `gen-tone.js` (6 s de silencio PCM16 mono 8000 Hz, 96 044 bytes) — base del modo "pausa falsa" v2 |
 | `gen-tone.js`, `icons.js` | Scripts Node de regeneración de assets (no se sirven) |
 | `README.md` | Este documento |
@@ -226,13 +340,17 @@ Para regenerar los assets: `node gen-tone.js && node icons.js`.
 
 ## Notas técnicas
 
-- Los WAV son PCM 16-bit mono 8000 Hz, 20 s (320 044 bytes cada uno:
-  44 de cabecera + 320 000 de datos), con fade-in/out de 50 ms para evitar
-  clics. El fade además marca el wrap de forma audible cada 20 s.
+- Los WAV son PCM 16-bit mono 8000 Hz. Duraciones propias por pista (v3):
+  20 s = 320 044 B (tone-a/tone-b), 24 s = 384 044 B (tone-c),
+  16 s = 256 044 B (tone-d); 44 bytes de cabecera + 16 000 B/s de datos.
+  Fade-in/out de 50 ms en todas para evitar clics — el fade además marca el
+  wrap de forma audible. `silence.wav`: 6 s, 96 044 B.
 - El log en bruto (últimos 40 eventos) se puede desplegar en la sección
   colapsable de la página; el persistido en localStorage llega a 500.
 - Eventos registrados: `wrap` (con pista), `srcswap`, `nexttrack`,
   `previoustrack`, `seekto`, `play`, `pause`, `ended`,
-  `visibilitychange` (como `hidden`/`visible`).
+  `visibilitychange` (como `hidden`/`visible`), y desde v2/v2.1:
+  `pausehandler`, `playhandler`, `fakepause`/`fakeplay` (con `via`:
+  handler | button | rescue | auto) y `rescueattempt` (con `n`).
 - `ended` no debería dispararse nunca (loop activo); si aparece en el log es
   señal de que algo rompió la sesión de audio.
