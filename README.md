@@ -1,6 +1,6 @@
 # 🔒 LockTest — ¿Sigue vivo tu JavaScript con el iPhone bloqueado?
 
-Kit de diagnóstico **autocontenido** (un HTML + dos WAV + dos PNG generados
+Kit de diagnóstico **autocontenido** (un HTML + tres WAV + dos PNG generados
 por scripts Node sin dependencias; sin CDN, sin frameworks, sin build step)
 que responde a una pregunta concreta de iOS:
 
@@ -109,6 +109,85 @@ distinto en cada modo. Anota ambos resultados.
 Nota: "mientras oculto" = entrada del log con `visible === 'hidden'`
 (pantalla bloqueada o app en segundo plano).
 
+## v2 — Test de pausa falsa
+
+### El problema que resuelve
+
+La v1 dejaba **sin registrar** los handlers `pause` y `play` de MediaSession:
+el ⏸ del lock screen pausaba **nativamente** el elemento `<audio>` y, al
+quedar en pausa, **iOS derriba la sesión de audio** ("Now Playing"). A
+partir de ese momento el ▶ y el ⏭ del lock screen ya no pueden arrancar la
+página — comportamiento confirmado empíricamente en el iPhone objetivo.
+Pausar con el móvil bloqueado = sesión muerta = controles muertos.
+
+### La estrategia
+
+La v2 secuestra los botones de pausa/reproducción para que "pausar" **nunca**
+pause de verdad:
+
+1. **`silence.wav` en loop** (6 s de puro silencio PCM16 mono 8000 Hz,
+   generado por `gen-tone.js`, 96 044 bytes). "Pausar" = cambiar el `src` al
+   silencio: la sesión de audio sigue viva porque algo (inaudible) sigue
+   SONANDO; iOS no tiene sesión que derribar. El elemento **nunca** se pausa.
+2. **Handlers `pause`/`play` secuestrados**, registrados dentro de
+   `registerHandlers()` para aprovechar el re-registro en cada `playing`
+   (igual que ⏭/⏮, crítico en iOS). `pause` logea `pausehandler` y entra en
+   silencio; `play` logea `playhandler` y vuelve a la pista anterior en la
+   posición guardada (`savedTime`, restaurada en `loadedmetadata` con la
+   metadata "Pista A/B — N Hz").
+3. **Rescate en `visibilitychange`**: cubre "pauso en primer plano y LUEGO
+   bloqueo" — si al pasar a oculto estamos en pausa falsa pero el elemento
+   acabó pausado de verdad, se activa el silencio (`fakepause` con
+   `via: 'rescue'`). **Contrapeso de batería**: si ese silencio solo fue
+   rescate de primer plano, al volver a la página se pausa de verdad
+   (reiniciar en primer plano es trivial); si vino del handler de pausa
+   (pausado ya bloqueado), se deja sonando.
+4. **Guarda en el detector de wrap**: el silencio loop-ea cada 6 s; ese wrap
+   NO cuenta, NO cambia de pista y NO logea — solo refresca `lastTime`.
+
+Todo el modo está gobernado por el toggle **"🤫 Modo pausa falsa"** de la
+página (grande, **ON por defecto**, persistido en
+`localStorage['locktest-fakepause']`): con **OFF** no se registran los
+handlers ⏸/▶ (se retiran explícitamente) y la página se comporta como la v1
+pura — el **grupo de control** del experimento. Cambiar el toggle re-registra
+los handlers al vuelo.
+
+### Protocolo de 6 pasos (numeración 0–6)
+
+| Paso | Acción |
+|---|---|
+| **0** | **(Control)** Si ya hiciste el test v1, sáltate este paso: con el toggle **OFF**, reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que **NO vuelve** (comportamiento nativo) |
+| **1** | Toggle **ON**. Pulsa ▶ y bloquea el iPhone con el tono sonando |
+| **2** | Bloqueado: pulsa ⏸ del widget → el título debería pasar a **"⏸ En pausa (silencio activo)"** (señal de que el handler corrió, no iOS) |
+| **3** | Espera **30 s** (o más). Bloqueado: pulsa ▶ → ¿vuelve el tono? ¿sigue funcionando ⏭? |
+| **4** | Desbloquea y mira **"reanudación real oculta"** y **"⏸ nativo mientras oculto"** |
+| **5** | Repite también: pausa **EN primer plano**, bloquea, pulsa ▶ (valida el rescate del `visibilitychange`) |
+| **6** | Anota resultados por separado en **pestaña Safari** y en la **app instalada** |
+
+Señal visual sin desbloquear: si tras pulsar ⏸ el título del lock screen dice
+"⏸ En pausa (silencio activo)", corrió el **handler de la página** (iOS no
+cambia los metadatos por sí solo); si el título sigue mostrando la pista y el
+sonido se corta, iOS pausó **nativamente**.
+
+### Tabla de veredicto (pausa falsa)
+
+| Señal observada | Veredicto | Qué significa |
+|---|---|---|
+| `resumeOkHidden > 0` — un `fakeplay` oculto fue seguido de un `playing` real del elemento | **PAUSA FALSA ✅** — el ▶ del lock screen reanuda tras pausar bloqueado | La estrategia funciona en este iOS: la sesión sobrevive al ⏸ gracias al silencio activo; una app puede "pausar" sin perder el control del lock screen |
+| `nativePauseHidden > 0` y `fakePauseHidden === 0` — iOS pausó el elemento nativamente pese al handler | **PAUSA NATIVA ❌** — iOS no despacha el ⏸ al handler y derriba la sesión | La estrategia no funciona en este iOS; habría que buscar otra vía (p. ej. audio continuo real) |
+| Ninguna de las dos señales | Sin datos de pausa aún | Bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve |
+
+Contadores nuevos (persistidos igual en `locktest-counters`):
+`fakePauseTotal/fakePauseHidden`, `fakePlayTotal/fakePlayHidden`,
+`resumeOkHidden` (reanudación real oculta) y `nativePauseHidden` (⏸ nativo
+mientras oculto — la señal de muerte). Eventos nuevos en el log:
+`fakepause`/`fakeplay` (con `via: handler | button | rescue`), `pausehandler`
+y `playhandler`.
+
+> Nota de depuración: para el smoke test en escritorio, el IIFE expone
+> `window.__locktest = { enterFakePause, exitFakePlay, player, state }`
+> — permite ejercitar la pausa falsa sin lock screen.
+
 ## Ficheros del kit
 
 | Fichero | Descripción |
@@ -117,6 +196,7 @@ Nota: "mientras oculto" = entrada del log con `visible === 'hidden'`
 | `manifest.webmanifest` | PWA: standalone, iconos 192/512 |
 | `icon-192.png`, `icon-512.png` | Generados por `icons.js` (PNG válido desde cero) |
 | `tone-a.wav`, `tone-b.wav` | Generados por `gen-tone.js` (senoide 440/660 Hz, 20 s) |
+| `silence.wav` | Generado por `gen-tone.js` (6 s de silencio PCM16 mono 8000 Hz, 96 044 bytes) — base del modo "pausa falsa" v2 |
 | `gen-tone.js`, `icons.js` | Scripts Node de regeneración de assets (no se sirven) |
 | `README.md` | Este documento |
 

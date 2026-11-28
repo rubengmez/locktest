@@ -48,6 +48,29 @@
   }
   button:active { transform: scale(0.98); }
   button.sec { background: #2A2A2E; color: #EDEDED; }
+  label.toggle {
+    display: block;
+    margin: 12px 0;
+    padding: 14px 16px;
+    border: 1px solid #333;
+    border-radius: 14px;
+    background: #1A1A1D;
+    font-size: 19px;
+    line-height: 1.45;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  label.toggle:active { transform: scale(0.99); }
+  label.toggle:has(input:checked) { border-color: #FF7A1A; }
+  label.toggle input {
+    width: 30px;
+    height: 30px;
+    margin: 0 10px 0 0;
+    vertical-align: -8px;
+    accent-color: #FF7A1A;
+    cursor: pointer;
+  }
+  label.toggle small { color: #A0A0A0; font-size: 15px; font-weight: 400; }
   #results {
     background: #1A1A1D;
     border: 1px solid #333;
@@ -59,7 +82,7 @@
   #results tr:last-child td { border-bottom: 0; }
   td.num { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .big { font-size: 19px; color: #FF9A47; }
-  #verdict {
+  .verdict {
     margin: 12px 0;
     padding: 14px 12px;
     border-radius: 12px;
@@ -68,9 +91,9 @@
     text-align: center;
     line-height: 1.45;
   }
-  #verdict.none { background: #232326; border: 1px solid #3A3A3E; color: #CFCFCF; }
-  #verdict.a { background: rgba(48, 209, 88, .12); border: 1px solid #30D358; color: #49E07C; }
-  #verdict.b { background: rgba(255, 69, 58, .12); border: 1px solid #FF453A; color: #FF6961; }
+  .verdict.none { background: #232326; border: 1px solid #3A3A3E; color: #CFCFCF; }
+  .verdict.a { background: rgba(48, 209, 88, .12); border: 1px solid #30D358; color: #49E07C; }
+  .verdict.b { background: rgba(255, 69, 58, .12); border: 1px solid #FF453A; color: #FF6961; }
   details { margin-top: 26px; }
   summary { font-size: 19px; font-weight: 700; color: #FF9A47; cursor: pointer; padding: 8px 0; }
   #rawlog {
@@ -91,20 +114,24 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada</p>
+<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada · <strong>v2 · pausa falsa</strong></p>
 
 <audio id="player" preload="auto" src="tone-a.wav" loop></audio>
 
 <h2>1 · Instrucciones</h2>
-<ol>
-  <li>Pulsa <strong>▶</strong> y deja sonar 2 segundos.</li>
-  <li>Bloquea el iPhone (pantalla negra) y espera <strong>60–90&nbsp;s</strong>. SIN desbloquear: mira la pantalla de bloqueo y pulsa <strong>⏭</strong> y <strong>⏮</strong> del widget.</li>
-  <li>Desbloquea y mira <strong>"wraps mientras oculto"</strong> y <strong>"nexttrack mientras oculto"</strong>.</li>
-  <li><strong>PISTA VISUAL:</strong> si estando bloqueado el título del lock screen alterna entre "Pista A" y "Pista B", estás en <strong>Mundo A</strong> sin necesidad de desbloquear.</li>
-  <li>Repite TODO dos veces: en una <strong>pestaña normal de Safari</strong> Y en la <strong>app instalada</strong> (Compartir → "Añadir a pantalla de inicio"). Anota ambos resultados.</li>
+<ol start="0">
+  <li><strong>(Control)</strong> Si ya hiciste el test v1, sáltate este paso: con el toggle <strong>OFF</strong>, reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que <strong>NO vuelve</strong> (comportamiento nativo).</li>
+  <li>Toggle <strong>ON</strong>. Pulsa <strong>▶</strong> y bloquea el iPhone con el tono sonando.</li>
+  <li>Bloqueado: pulsa <strong>⏸</strong> del widget → el título debería pasar a <strong>“⏸ En pausa (silencio activo)”</strong> (señal de que el handler corrió, no iOS).</li>
+  <li>Espera <strong>30&nbsp;s</strong> (o más). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
+  <li>Desbloquea y mira <strong>“reanudación real oculta”</strong> y <strong>“⏸ nativo mientras oculto”</strong>.</li>
+  <li>Repite también: pausa <strong>EN primer plano</strong>, bloquea, pulsa ▶ (valida el rescate del <em>visibilitychange</em>).</li>
+  <li>Anota resultados por separado en <strong>pestaña Safari</strong> y en la <strong>app instalada</strong>.</li>
 </ol>
 
 <h2>2 · Controles</h2>
+<label class="toggle"><input type="checkbox" id="chkFakePause"> <strong>🤫 Modo pausa falsa</strong><br>
+<small>ON: ⏸/▶ del lock screen secuestrados + silencio.wav en loop · OFF: pausa nativa (control v1)</small></label>
 <button id="btnPlay">▶ Reproducir</button>
 <button id="btnPause" class="sec">⏸ Pausar</button>
 <button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
@@ -119,10 +146,15 @@
       <tr><td>Srcswaps mientras oculto</td><td class="num" id="cSwapsH">0</td></tr>
       <tr><td>⏭ nexttrack pulsado (total / oculto)</td><td class="num" id="cNext">0 / 0</td></tr>
       <tr><td>⏮ previoustrack (total / oculto)</td><td class="num" id="cPrev">0 / 0</td></tr>
+      <tr><td>⏸ fakepause (total / oculto)</td><td class="num" id="cFakePause">0 / 0</td></tr>
+      <tr><td>▶ fakeplay (total / oculto)</td><td class="num" id="cFakePlay">0 / 0</td></tr>
+      <tr><td>reanudación real oculta</td><td class="num big" id="cResumeOk">0</td></tr>
+      <tr><td>⏸ nativo mientras oculto (malo)</td><td class="num" id="cNativePause">0</td></tr>
       <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
     </tbody>
   </table>
-  <div id="verdict" class="none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
+  <div id="verdict" class="verdict none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
+  <div id="pauseverdict" class="verdict none">Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.</div>
 </div>
 
 <details>
@@ -130,7 +162,7 @@
   <pre id="rawlog">— sin eventos —</pre>
 </details>
 
-<footer>LockTest · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
+<footer>LockTest v2 · pausa falsa · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
@@ -138,18 +170,31 @@
 
   var LOG_KEY = 'locktest-log';
   var CNT_KEY = 'locktest-counters';
+  var FAKE_KEY = 'locktest-fakepause';   // toggle "Modo pausa falsa" ('on'/'off')
   var LOG_CAP = 500;
 
   var player = document.getElementById('player');
-  var current = 'a';   // pista actual: 'a' = 440 Hz, 'b' = 660 Hz
+  var chkFakePause = document.getElementById('chkFakePause');
+  var current = 'a';   // pista actual: 'a' = 440 Hz, 'b' = 660 Hz, 'silence' = pausa falsa
   var lastTime = 0;    // último currentTime visto en 'timeupdate'
   var log = [];
+
+  /* ---------- estado del modo "pausa falsa" (v2) ---------- */
+  var fakePauseOn = true;        // toggle ON por defecto: handlers ⏸/▶ secuestrados
+  var userPaused = false;        // estamos en pausa falsa: suena el silencio
+  var savedTime = 0;             // posición de la pista en el momento de pausar
+  var lastMusicTrack = 'a';     // pista ('a'|'b') anterior a entrar en silencio
+  var silenceViaRescue = false;  // el silencio solo fue rescate de primer plano
+  var pendingFakeResume = false; // 'fakeplay' oculto a la espera de su 'playing'
 
   function freshCounters() {
     return {
       totalWraps: 0, wrapsHidden: 0, swapsHidden: 0,
       nextTotal: 0, nextHidden: 0, prevTotal: 0, prevHidden: 0,
-      hiddenEntries: 0, hiddenWithAudio: 0
+      hiddenEntries: 0, hiddenWithAudio: 0,
+      fakePauseTotal: 0, fakePauseHidden: 0,
+      fakePlayTotal: 0, fakePlayHidden: 0,
+      resumeOkHidden: 0, nativePauseHidden: 0
     };
   }
   var counters = freshCounters();
@@ -173,6 +218,11 @@
         }
       }
     } catch (e) { /* contadores a cero */ }
+    try {
+      // v2: toggle "Modo pausa falsa" — ausente ⇒ ON (por defecto)
+      var rawFake = localStorage.getItem(FAKE_KEY);
+      if (rawFake !== null) fakePauseOn = (rawFake !== 'off');
+    } catch (e) { /* toggle ON */ }
   }
 
   function saveState() {
@@ -197,6 +247,13 @@
     if (type === 'srcswap' && hidden) counters.swapsHidden++;
     if (type === 'nexttrack') { counters.nextTotal++; if (hidden) counters.nextHidden++; }
     if (type === 'previoustrack') { counters.prevTotal++; if (hidden) counters.prevHidden++; }
+    // v2: pausa falsa — cuenta total y, si llegó oculto, la variante Hidden.
+    if (type === 'fakepause') { counters.fakePauseTotal++; if (hidden) counters.fakePauseHidden++; }
+    if (type === 'fakeplay') {
+      counters.fakePlayTotal++;
+      // 'fakeplay' oculto ⇒ a la espera del 'playing' que prueba la reanudación real.
+      if (hidden) { counters.fakePlayHidden++; pendingFakeResume = true; }
+    }
 
     saveState();
     render();
@@ -212,6 +269,14 @@
   }
 
   function switchTrack() {
+    // v2: saltar mientras se está en pausa falsa = despausar y cambiar de
+    // pista desde la base correcta (si no, quedaría "userPaused" con música
+    // sonando y el ▶ posterior restauraría la pista equivocada).
+    if (current === 'silence') {
+      userPaused = false;
+      silenceViaRescue = false;
+      current = lastMusicTrack;
+    }
     current = (current === 'a') ? 'b' : 'a';
     player.src = (current === 'a') ? 'tone-a.wav' : 'tone-b.wav';
     player.loop = true;   // loop persiste tras el swap, lo reafirmamos
@@ -219,6 +284,46 @@
     safePlay();
     registerHandlers();  // re-registro de MediaSession tras el swap
     logEvent('srcswap');
+  }
+
+  /* ---------- v2: pausa falsa (silencio activo en vez de pausa real) ---------- */
+
+  // "Pausar" SIN pausar el elemento: cambia a silence.wav en loop. La sesión
+  // de audio sigue viva porque algo (inaudible) sigue SONANDO: iOS no tiene
+  // sesión que derribar. NUNCA se pausa el elemento aquí.
+  function enterFakePause(origen) {   // origen: 'handler' | 'button' | 'rescue'
+    if (current !== 'silence') {
+      lastMusicTrack = current;             // pista a la que volver
+      savedTime = player.currentTime || 0;  // posición en el momento de pausar
+    }
+    userPaused = true;
+    silenceViaRescue = (origen === 'rescue');
+    current = 'silence';
+    lastTime = 0;
+    player.src = 'silence.wav';
+    player.loop = true;    // loop ya era true; se reafirma
+    safePlay();
+    registerHandlers();    // metadata "⏸ En pausa (silencio activo)" + handlers
+    logEvent('fakepause', { via: origen });
+  }
+
+  // "Reproducir" tras una pausa falsa: vuelve a la pista anterior en la
+  // posición guardada (restaurada en cuanto la pista tenga metadata).
+  function exitFakePlay(origen) {   // origen: 'handler' | 'button'
+    current = (lastMusicTrack === 'b') ? 'b' : 'a';
+    userPaused = false;
+    silenceViaRescue = false;
+    lastTime = 0;
+    player.src = (current === 'a') ? 'tone-a.wav' : 'tone-b.wav';
+    player.loop = true;
+    // posición guardada: solo aplicable con la pista ya cargada
+    player.addEventListener('loadedmetadata', function onMeta() {
+      player.removeEventListener('loadedmetadata', onMeta);
+      try { player.currentTime = savedTime; } catch (e) {}
+    });
+    safePlay();
+    registerHandlers();    // metadata "Pista A/B — N Hz"
+    logEvent('fakeplay', { via: origen });
   }
 
   /* ---------- MediaSession ---------- */
@@ -229,7 +334,9 @@
 
     try {
       ms.metadata = new MediaMetadata({
-        title: (current === 'a') ? 'Pista A — 440 Hz' : 'Pista B — 660 Hz',
+        title: (current === 'silence')
+          ? '⏸ En pausa (silencio activo)'
+          : ((current === 'a') ? 'Pista A — 440 Hz' : 'Pista B — 660 Hz'),
         artist: 'Lock Test',
         artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }]
       });
@@ -265,6 +372,36 @@
     // evita que iOS muestre botones de ±10 s en el lock screen en vez de ⏮⏭.
     try { ms.setActionHandler('seekbackward', null); } catch (e) {}
     try { ms.setActionHandler('seekforward', null); } catch (e) {}
+
+    // ---- v2 · modo "pausa falsa" (solo con el toggle ON) ----
+    // El ⏸ del lock screen NO pausa el elemento: entra en silencio.wav en
+    // loop (la sesión sigue viva porque algo sigue sonando). El ▶ vuelve a la
+    // pista en la posición guardada. CRÍTICO igual que el resto: van DENTRO
+    // de registerHandlers() para aprovechar el re-registro en cada 'playing'.
+    if (fakePauseOn) {
+      try {
+        ms.setActionHandler('pause', function () {
+          logEvent('pausehandler');
+          enterFakePause('handler');
+        });
+      } catch (e) {}
+      try {
+        ms.setActionHandler('play', function () {
+          logEvent('playhandler');
+          if (userPaused) {
+            exitFakePlay('handler');
+          } else {
+            safePlay();   // native-play residual: no había pausa falsa previa
+          }
+        });
+      } catch (e) {}
+    } else {
+      // Toggle OFF ⇒ grupo de control v1: sin handlers ⏸/▶, iOS pausa
+      // nativamente. Se retiran EXPLÍCITAMENTE por si se registraron antes
+      // de apagar el toggle (el cambio llama registerHandlers() al vuelo).
+      try { ms.setActionHandler('pause', null); } catch (e) {}
+      try { ms.setActionHandler('play', null); } catch (e) {}
+    }
   }
 
   /* ---------- audioSession (Safari 17+): silencioso si no existe ---------- */
@@ -279,10 +416,24 @@
   // "Now Playing": re-registrar en CADA 'playing'.
   player.addEventListener('playing', function () {
     registerHandlers();
+    // v2: había un 'fakeplay' oculto pendiente y el elemento ARRANCÓ de
+    // verdad ⇒ el ▶ del lock screen reanudó tras pausar bloqueado.
+    if (pendingFakeResume) {
+      counters.resumeOkHidden++;
+      pendingFakeResume = false;
+      saveState();
+      render();
+    }
   });
 
   player.addEventListener('play', function () { logEvent('play'); });
-  player.addEventListener('pause', function () { logEvent('pause'); });
+  player.addEventListener('pause', function () {
+    // LA SEÑAL DE MUERTE: iOS pausó el elemento NATIVAMENTE pese al handler.
+    if (document.visibilityState === 'hidden') counters.nativePauseHidden++;
+    // una pausa real del elemento invalida la reanudación pendiente
+    pendingFakeResume = false;
+    logEvent('pause');
+  });
   player.addEventListener('ended', function () { logEvent('ended'); });
 
   // Detección de wrap (corazón del test): el loop saltó de ~20 s a 0:00.
@@ -290,6 +441,12 @@
     var dur = player.duration;
     var cur = player.currentTime;
     if (isFinite(dur) && dur > 0 && lastTime > dur * 0.8 && cur < dur * 0.2) {
+      // GUARDA v2: el silencio loop-ea cada 6 s; ese "wrap" NO es un wrap
+      // real: no cuenta, no cambia de pista, no logea. Solo refresca lastTime.
+      if (current === 'silence') {
+        lastTime = cur;
+        return;
+      }
       logEvent('wrap', { track: current });
       switchTrack();   // emula "siguiente pista"
       return;
@@ -300,17 +457,48 @@
   document.addEventListener('visibilitychange', function () {
     var hidden = document.visibilityState === 'hidden';
     logEvent(hidden ? 'hidden' : 'visible', hidden ? { ap: !player.paused && !player.ended } : null);
+
+    // v2 · RESCATE: "pauso en primer plano y LUEGO bloqueo" — si estamos en
+    // pausa falsa pero el elemento acabó pausado DE VERDAD (player.paused),
+    // activar el silencio ahora para que la sesión siga viva tras bloquear.
+    if (hidden && userPaused && fakePauseOn && player.paused) {
+      enterFakePause('rescue');
+      return;
+    }
+    // v2 · contrapeso de batería: si el silencio SOLO fue rescate de primer
+    // plano, al volver a la página pausamos de verdad (reiniciar en primer
+    // plano es trivial). Si vino del handler de pausa (pausado ya bloqueado),
+    // se deja sonando.
+    if (!hidden && userPaused && current === 'silence' && silenceViaRescue) {
+      silenceViaRescue = false;
+      try { player.pause(); } catch (e) {}
+    }
   });
 
   /* ---------- controles ---------- */
 
   document.getElementById('btnPlay').addEventListener('click', function () {
     registerHandlers();   // dentro del gesto del usuario
-    safePlay();
+    if (userPaused) {
+      exitFakePlay('button');   // v2: salir de la pausa falsa
+    } else {
+      safePlay();
+    }
   });
 
   document.getElementById('btnPause').addEventListener('click', function () {
-    try { player.pause(); } catch (e) {}
+    if (fakePauseOn) {
+      enterFakePause('button');   // v2: pausa falsa, el elemento NO se pausa
+    } else {
+      try { player.pause(); } catch (e) {}   // v1: pausa real (grupo de control)
+    }
+  });
+
+  // v2: cambiar el toggle re-registra (o retira) los handlers ⏸/▶ al vuelo.
+  chkFakePause.addEventListener('change', function () {
+    fakePauseOn = chkFakePause.checked;
+    try { localStorage.setItem(FAKE_KEY, fakePauseOn ? 'on' : 'off'); } catch (e) {}
+    registerHandlers();
   });
 
   document.getElementById('btnWrap').addEventListener('click', function () {
@@ -342,24 +530,43 @@
     setText('cSwapsH', String(counters.swapsHidden));
     setText('cNext', counters.nextTotal + ' / ' + counters.nextHidden);
     setText('cPrev', counters.prevTotal + ' / ' + counters.prevHidden);
+    setText('cFakePause', counters.fakePauseTotal + ' / ' + counters.fakePauseHidden);
+    setText('cFakePlay', counters.fakePlayTotal + ' / ' + counters.fakePlayHidden);
+    setText('cResumeOk', String(counters.resumeOkHidden));
+    setText('cNativePause', String(counters.nativePauseHidden));
     setText('cLast', log.length ? fmtClock(log[log.length - 1].t) : '—');
 
     var v = document.getElementById('verdict');
     if (counters.wrapsHidden > 0 || counters.nextHidden > 0) {
-      v.className = 'a';
+      v.className = 'verdict a';
       v.textContent = 'MUNDO A ✅ — el JS sigue vivo con el móvil bloqueado: el botón ⏭ del lock screen FUNCIONA. Tu app puede saltar pista bloqueada.';
     } else if (counters.hiddenWithAudio === 0) {
-      v.className = 'none';
+      v.className = 'verdict none';
       v.textContent = 'Sin datos aún: pulsa Reproducir, bloquea el iPhone CON el audio sonando y espera 60–90 s.';
     } else {
-      v.className = 'b';
+      v.className = 'verdict b';
       v.textContent = 'MUNDO B ❌ — el JS se congela al bloquear: se necesitarán packs continuos. (Veredicto válido porque el audio seguía sonando al bloquear.)';
+    }
+
+    // v2 · segundo veredicto (independiente del Mundo A/B de arriba):
+    // ¿sobrevive la sesión de audio cuando se "pausa" con el móvil bloqueado?
+    var pv = document.getElementById('pauseverdict');
+    if (counters.resumeOkHidden > 0) {
+      pv.className = 'verdict a';
+      pv.textContent = 'PAUSA FALSA ✅ — el ▶ del lock screen reanuda tras pausar bloqueado. La sesión sobrevive con el silencio.';
+    } else if (counters.nativePauseHidden > 0 && counters.fakePauseHidden === 0) {
+      pv.className = 'verdict b';
+      pv.textContent = 'PAUSA NATIVA ❌ — iOS no despacha el ⏸ al handler y derriba la sesión. La estrategia no funciona en este iOS.';
+    } else {
+      pv.className = 'verdict none';
+      pv.textContent = 'Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.';
     }
 
     var tail = log.slice(-40);
     document.getElementById('rawlog').textContent = tail.length
       ? tail.map(function (e) {
-          return fmtClock(e.t) + '  ' + e.type + (e.track ? ' [' + e.track + ']' : '') + '  (' + e.visible + ')';
+          return fmtClock(e.t) + '  ' + e.type + (e.track ? ' [' + e.track + ']' : '') +
+            (e.via ? ' via ' + e.via : '') + '  (' + e.visible + ')';
         }).join('\n')
       : '— sin eventos —';
   }
@@ -367,7 +574,17 @@
   /* ---------- arranque ---------- */
 
   loadState();
+  chkFakePause.checked = fakePauseOn;   // refleja el toggle persistido
   render();
+
+  /* ---------- hook de depuración (smoke test en escritorio) ---------- */
+
+  window.__locktest = {
+    enterFakePause: enterFakePause,
+    exitFakePlay: exitFakePlay,
+    player: player,
+    state: function () { return { current: current, userPaused: userPaused, savedTime: savedTime }; }
+  };
 })();
 </script>
 </body>
