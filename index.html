@@ -94,6 +94,7 @@
   .verdict.none { background: #232326; border: 1px solid #3A3A3E; color: #CFCFCF; }
   .verdict.a { background: rgba(48, 209, 88, .12); border: 1px solid #30D358; color: #49E07C; }
   .verdict.b { background: rgba(255, 69, 58, .12); border: 1px solid #FF453A; color: #FF6961; }
+  .verdict.w { background: rgba(255, 159, 10, .12); border: 1px solid #FF9F0A; color: #FFB340; }
   details { margin-top: 26px; }
   summary { font-size: 19px; font-weight: 700; color: #FF9A47; cursor: pointer; padding: 8px 0; }
   #rawlog {
@@ -114,7 +115,7 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada · <strong>v2 · pausa falsa</strong></p>
+<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada · <strong>v2.1 · pausa falsa + rescate</strong></p>
 
 <audio id="player" preload="auto" src="tone-a.wav" loop></audio>
 
@@ -123,7 +124,7 @@
   <li><strong>(Control)</strong> Si ya hiciste el test v1, sáltate este paso: con el toggle <strong>OFF</strong>, reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que <strong>NO vuelve</strong> (comportamiento nativo).</li>
   <li>Toggle <strong>ON</strong>. Pulsa <strong>▶</strong> y bloquea el iPhone con el tono sonando.</li>
   <li>Bloqueado: pulsa <strong>⏸</strong> del widget → el título debería pasar a <strong>“⏸ En pausa (silencio activo)”</strong> (señal de que el handler corrió, no iOS).</li>
-  <li>Espera <strong>30&nbsp;s</strong> (o más). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
+  <li>Espera <strong>30&nbsp;s</strong> (o más). v2.1: al pulsarse el ⏸, el kit intenta <strong>revivir la sesión automáticamente</strong> dentro de la ventana de gracia (verás <em>rescueattempt</em> en el log). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
   <li>Desbloquea y mira <strong>“reanudación real oculta”</strong> y <strong>“⏸ nativo mientras oculto”</strong>.</li>
   <li>Repite también: pausa <strong>EN primer plano</strong>, bloquea, pulsa ▶ (valida el rescate del <em>visibilitychange</em>).</li>
   <li>Anota resultados por separado en <strong>pestaña Safari</strong> y en la <strong>app instalada</strong>.</li>
@@ -150,6 +151,7 @@
       <tr><td>▶ fakeplay (total / oculto)</td><td class="num" id="cFakePlay">0 / 0</td></tr>
       <tr><td>reanudación real oculta</td><td class="num big" id="cResumeOk">0</td></tr>
       <tr><td>⏸ nativo mientras oculto (malo)</td><td class="num" id="cNativePause">0</td></tr>
+      <tr><td>🚑 revivido tras pausa nativa</td><td class="num" id="cRevive">0</td></tr>
       <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
     </tbody>
   </table>
@@ -162,7 +164,7 @@
   <pre id="rawlog">— sin eventos —</pre>
 </details>
 
-<footer>LockTest v2 · pausa falsa · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
+<footer>LockTest v2.1 · pausa falsa + rescate agresivo · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
@@ -186,6 +188,13 @@
   var lastMusicTrack = 'a';     // pista ('a'|'b') anterior a entrar en silencio
   var silenceViaRescue = false;  // el silencio solo fue rescate de primer plano
   var pendingFakeResume = false; // 'fakeplay' oculto a la espera de su 'playing'
+  // v2.1 · rescate agresivo tras pausa nativa oculta: el proceso web sigue
+  // vivo una "ventana de gracia" tras la pausa (los controles responden un
+  // pequeño tiempo y luego se congelan). En esa ventana: silencio + play().
+  var rescueTimer = null;
+  var rescueTries = 0;
+  var wasNativeDead = false;
+  var RESCUE_DELAYS = [250, 500, 1000, 2000, 4000, 8000, 15000, 30000];
 
   function freshCounters() {
     return {
@@ -194,7 +203,8 @@
       hiddenEntries: 0, hiddenWithAudio: 0,
       fakePauseTotal: 0, fakePauseHidden: 0,
       fakePlayTotal: 0, fakePlayHidden: 0,
-      resumeOkHidden: 0, nativePauseHidden: 0
+      resumeOkHidden: 0, nativePauseHidden: 0,
+      reviveOkHidden: 0
     };
   }
   var counters = freshCounters();
@@ -326,6 +336,31 @@
     logEvent('fakeplay', { via: origen });
   }
 
+  // v2.1 · RESCATE AGRESIVO: iOS pausa el elemento nativamente pese al
+  // handler y la sesión muere, pero el proceso web sigue vivo una ventana
+  // de gracia (los controles responden "un pequeño tiempo" y luego se
+  // congelan). Este es el único momento en que revivirla puede funcionar:
+  // silencio + play() YA, con reintentos acotados dentro de la ventana.
+  function tryRescue() {
+    if (!fakePauseOn || !document.hidden) return;
+    if (rescueTries >= RESCUE_DELAYS.length) return;
+    logEvent('rescueattempt', { n: rescueTries + 1 });
+    if (current !== 'silence') {
+      lastMusicTrack = (current === 'b') ? 'b' : 'a';
+      savedTime = player.currentTime || 0;
+      current = 'silence';
+      lastTime = 0;
+      player.src = 'silence.wav';
+      registerHandlers();
+    }
+    userPaused = true;          // quedamos "en pausa" (silencio activo)
+    silenceViaRescue = true;    // el contrapeso pausará al volver a visible
+    safePlay();
+    var delay = RESCUE_DELAYS[rescueTries];
+    rescueTries++;
+    rescueTimer = setTimeout(tryRescue, delay);
+  }
+
   /* ---------- MediaSession ---------- */
 
   function registerHandlers() {
@@ -424,15 +459,35 @@
       saveState();
       render();
     }
+    // v2.1: el elemento volvió a arrancar tras una pausa nativa ⇒ el
+    // rescate dentro de la ventana de gracia REVIVIÓ el arranque.
+    if (wasNativeDead) {
+      if (document.visibilityState === 'hidden') counters.reviveOkHidden++;
+      wasNativeDead = false;
+      rescueTries = 0;
+      if (rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; }
+      saveState();
+      render();
+    }
   });
 
   player.addEventListener('play', function () { logEvent('play'); });
   player.addEventListener('pause', function () {
     // LA SEÑAL DE MUERTE: iOS pausó el elemento NATIVAMENTE pese al handler.
-    if (document.visibilityState === 'hidden') counters.nativePauseHidden++;
+    if (document.visibilityState === 'hidden') {
+      counters.nativePauseHidden++;
+      wasNativeDead = true;
+    }
     // una pausa real del elemento invalida la reanudación pendiente
     pendingFakeResume = false;
     logEvent('pause');
+    // v2.1: pausa nativa mientras oculto ⇒ última oportunidad de revivir
+    // la sesión DENTRO de la ventana de gracia (solo con el toggle ON).
+    if (document.visibilityState === 'hidden' && fakePauseOn) {
+      rescueTries = 0;
+      if (rescueTimer) clearTimeout(rescueTimer);
+      tryRescue();
+    }
   });
   player.addEventListener('ended', function () { logEvent('ended'); });
 
@@ -457,6 +512,8 @@
   document.addEventListener('visibilitychange', function () {
     var hidden = document.visibilityState === 'hidden';
     logEvent(hidden ? 'hidden' : 'visible', hidden ? { ap: !player.paused && !player.ended } : null);
+    // v2.1: el rescate solo tiene sentido oculto; al volver, se cancela.
+    if (!hidden && rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
 
     // v2 · RESCATE: "pauso en primer plano y LUEGO bloqueo" — si estamos en
     // pausa falsa pero el elemento acabó pausado DE VERDAD (player.paused),
@@ -534,6 +591,7 @@
     setText('cFakePlay', counters.fakePlayTotal + ' / ' + counters.fakePlayHidden);
     setText('cResumeOk', String(counters.resumeOkHidden));
     setText('cNativePause', String(counters.nativePauseHidden));
+    setText('cRevive', String(counters.reviveOkHidden));
     setText('cLast', log.length ? fmtClock(log[log.length - 1].t) : '—');
 
     var v = document.getElementById('verdict');
@@ -554,6 +612,9 @@
     if (counters.resumeOkHidden > 0) {
       pv.className = 'verdict a';
       pv.textContent = 'PAUSA FALSA ✅ — el ▶ del lock screen reanuda tras pausar bloqueado. La sesión sobrevive con el silencio.';
+    } else if (counters.reviveOkHidden > 0) {
+      pv.className = 'verdict w';
+      pv.textContent = 'REVIVIDA 🟡 — el ⏸ mató la sesión pero el rescate arrancó el elemento oculto. ¿SONÓ el tono al pulsar ▶? Sí ⇒ estrategia completa; No ⇒ iOS revive el estado pero no el audio.';
     } else if (counters.nativePauseHidden > 0 && counters.fakePauseHidden === 0) {
       pv.className = 'verdict b';
       pv.textContent = 'PAUSA NATIVA ❌ — iOS no despacha el ⏸ al handler y derriba la sesión. La estrategia no funciona en este iOS.';

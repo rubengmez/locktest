@@ -177,12 +177,34 @@ sonido se corta, iOS pausó **nativamente**.
 | `nativePauseHidden > 0` y `fakePauseHidden === 0` — iOS pausó el elemento nativamente pese al handler | **PAUSA NATIVA ❌** — iOS no despacha el ⏸ al handler y derriba la sesión | La estrategia no funciona en este iOS; habría que buscar otra vía (p. ej. audio continuo real) |
 | Ninguna de las dos señales | Sin datos de pausa aún | Bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve |
 
+### v2.1 — Rescate agresivo tras pausa nativa (la ventana de gracia)
+
+Medida empírica en el iPhone objetivo: tras una pausa nativa con el móvil
+bloqueado, **los controles siguen respondiendo "un pequeño tiempo" y luego
+dejan de ir**. Es la firma exacta del modelo de WebKit: el proceso web se
+mantiene vivo *mientras suena audio*; al pausar entra en su ciclo normal de
+suspensión tras una **ventana de gracia** de segundos. La sesión de audio
+muere en el instante de la pausa, pero el JS sigue corriendo durante esa
+ventana — y es el único momento en que revivirla puede funcionar.
+
+La v2.1 añade el rescate agresivo: en el mismo evento `pause` del elemento
+mientras oculto (toggle ON), `silence.wav` + `play()` **inmediato**, con
+reintentos acotados (8 intentos repartidos en ~60 s: 0,25 s → 30 s, eventos
+`rescueattempt` con `n`). Es idempotente con el handler de pausa (si el
+handler ya puso el silencio, solo reintenta el `play()`), se cancela al
+primer `playing` y también al volver a primer plano.
+
+| Nueva señal | Veredicto | Qué significa |
+|---|---|---|
+| `reviveOkHidden > 0` — el elemento arrancó oculto tras una pausa nativa | **REVIVIDA 🟡** — pregúntale a tus oídos: si el ▶ tras 30 s SONÓ, la estrategia completa funciona; si el elemento arrancó sin audio audible, iOS revive el estado pero no la sesión audible | Decisivo para la app: pausa bloqueada recuperable, o regla de diseño |
+
 Contadores nuevos (persistidos igual en `locktest-counters`):
 `fakePauseTotal/fakePauseHidden`, `fakePlayTotal/fakePlayHidden`,
-`resumeOkHidden` (reanudación real oculta) y `nativePauseHidden` (⏸ nativo
-mientras oculto — la señal de muerte). Eventos nuevos en el log:
-`fakepause`/`fakeplay` (con `via: handler | button | rescue`), `pausehandler`
-y `playhandler`.
+`resumeOkHidden` (reanudación real oculta), `nativePauseHidden` (⏸ nativo
+mientras oculto — la señal de muerte) y, desde la v2.1, `reviveOkHidden`
+(revivido tras pausa nativa). Eventos nuevos en el log:
+`fakepause`/`fakeplay` (con `via: handler | button | rescue`), `pausehandler`,
+`playhandler` y `rescueattempt` (con `n`, los reintentos de la ventana de gracia).
 
 > Nota de depuración: para el smoke test en escritorio, el IIFE expone
 > `window.__locktest = { enterFakePause, exitFakePlay, player, state }`
