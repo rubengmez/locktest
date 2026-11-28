@@ -225,7 +225,7 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub"><strong>v4 · modo Twitch + pausa muda + telemetría de sesión</strong> — el elemento pasa a &lt;video&gt; con la receta de twitch.tv (default), escalera de respaldo nativa/muda/silencio y microscopio de la sesión de audio · kit de diagnóstico en el desplegable final</p>
+<p class="sub"><strong>v5 · modo Player</strong> — &lt;video&gt; nativo estilo twitch + ⏭⏮ y scrubber por handlers + pausa 100% nativa · respaldos: twitch/nativa/muda/silencio · telemetría de sesión y fuente red/blob en el desplegable final</p>
 
 <!-- v4 · EL ELEMENTO ES <video> (ruta nativa tipo Twitch): los WAV
      solo-audio se reproducen igual (no hay pista de vídeo), playsinline
@@ -257,17 +257,18 @@
 <details id="diag">
   <summary>🧰 Kit de diagnóstico v4 — protocolo twitch, modos de pausa, fuente, telemetría de sesión, veredictos y log</summary>
 
-  <h2>Protocolo en el iPhone (v4 · la experiencia Twitch)</h2>
+  <h2>Protocolo en el iPhone (v5 · la receta final)</h2>
   <ol>
-    <li><strong>EL TEST · modo 📺 TWITCH en una pestaña de Safari</strong> (como abres Twitch): pulsa <strong>▶</strong> → <strong>bloquea</strong> el iPhone con el tono sonando → pulsa <strong>⏸</strong> del widget → espera <strong>60 s</strong> → pulsa <strong>▶</strong> → ¿vuelve el tono? → mira el scrubber nativo (y que ⏭/⏮ no aparecen: vídeo puro) → <strong>es la experiencia Twitch, o no lo es</strong>.</li>
-    <li>Mismo modo <strong>📺 TWITCH</strong> en la <strong>PWA instalada</strong> (icono de pantalla de inicio): ¿se mantiene?</li>
-    <li>Activa <strong>Fuente: 💾 blob</strong> y repite el modo twitch (pestaña y PWA): pausa, 60 s, ▶, ⏭ — <strong>el modo offline simulado debe comportarse igual que la red</strong>.</li>
-    <li><strong>Solo si 1–3 fallan</strong>: la escalera de respaldo — cambia a <strong>⏸ Nativa</strong>, luego <strong>🔇 Muda</strong>, luego <strong>🤫 Silencio</strong> (app a 2º plano + bloqueo) y compara qué rompe y qué aguanta.</li>
+    <li><strong>EL TEST · modo 🎵 PLAYER (default) en una pestaña de Safari</strong>: pulsa <strong>▶</strong> → <strong>bloquea</strong> con el tono sonando → <strong>⏭/⏮ del lock screen</strong>: ¿saltan de pista? → <strong>⏸</strong> → espera <strong>60 s</strong> → <strong>▶</strong> → ¿reanuda EN EL SEGUNDO EXACTO? → arrastra el scrubber del widget.</li>
+    <li>Mismo modo <strong>🎵 PLAYER</strong> en la <strong>PWA instalada</strong> (icono de pantalla de inicio).</li>
+    <li>Activa <strong>Fuente: 💾 blob</strong> y repite el modo player (pestaña y PWA) — <strong>el modo offline simulado debe comportarse igual que la red</strong>.</li>
+    <li><strong>Solo si la pausa falla en player</strong>: compara con <strong>📺 Twitch</strong> (cero handlers: si ahí la pausa funciona, los handlers son el culpable) y con <strong>⏸ Nativa</strong> (handlers + audioSession + positionState: aísla los sospechosos). <strong>🔇 Muda</strong> y <strong>🤫 Silencio</strong> quedan de último recurso.</li>
   </ol>
   <p class="note">Si <strong>DESLIZAS la app para cerrarla</strong> en el app switcher, TODO muere (igual que las apps nativas) — no es un fallo.</p>
 
   <h2>Modo de pausa (v4) y controles del kit</h2>
   <div class="seg" id="segPauseMode" role="group" aria-label="Modo de pausa">
+    <button type="button" class="segopt" data-mode="player">🎵 Player</button>
     <button type="button" class="segopt" data-mode="twitch">📺 Twitch</button>
     <button type="button" class="segopt" data-mode="nativa">⏸ Nativa</button>
     <button type="button" class="segopt" data-mode="muda">🔇 Muda</button>
@@ -325,7 +326,7 @@
   </details>
 </details>
 
-<footer>LockTest <strong>v4 · modo Twitch + telemetría de sesión</strong> — elemento <code>&lt;video playsinline&gt;</code>, fuente red/blob y cuatro modos de pausa (📺 twitch · ⏸ nativa · 🔇 muda · 🤫 silencio) · sin dependencias · paths relativos</footer>
+<footer>LockTest <strong>v5 · modo Player</strong> — elemento <code>&lt;video playsinline&gt;</code>, fuente red/blob y cinco modos (🎵 player · 📺 twitch · ⏸ nativa · 🔇 muda · 🤫 silencio) · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
@@ -377,7 +378,7 @@
   var log = [];
 
   /* ---------- estado del modo de pausa (v2 intacta + v4) ---------- */
-  var pauseMode = 'twitch';      // v4: 'twitch' | 'nativa' | 'muda' | 'silencio' — default: la receta de twitch.tv
+  var pauseMode = 'player';     // v5: 'player' | 'twitch' | 'nativa' | 'muda' | 'silencio' — default: la receta final (video nativo + ⏭⏮/scrubber con handlers + pausa 100% nativa)
   var userPaused = false;        // estamos "en pausa": silencio (v2) o muda (v4)
   var pausedVia = null;          // v4: 'silence' | 'mute' — a cuál volver al reanudar
   var savedTime = 0;             // posición de la pista en el momento de pausar
@@ -450,10 +451,13 @@
       // v4: selector de modo de pausa ('twitch' | 'nativa' | 'muda' | 'silencio').
       // Compatibilidad: si NO existe la clave nueva, se migra la v3
       // 'locktest-fakepause': 'on' ⇒ silencio, 'off' ⇒ nativa. Ausente toda
-      // clave ⇒ 'twitch' (default v4: la receta de twitch.tv a validar).
+      // clave ⇒ 'player' (default v5: la receta final). 'twitch' era el
+      // experimento v4 — se migra al nuevo default.
       var rawMode = localStorage.getItem(MODE_KEY);
-      if (rawMode === 'twitch' || rawMode === 'nativa' || rawMode === 'muda' || rawMode === 'silencio') {
+      if (rawMode === 'player' || rawMode === 'nativa' || rawMode === 'muda' || rawMode === 'silencio') {
         pauseMode = rawMode;
+      } else if (rawMode === 'twitch') {
+        pauseMode = 'player';
       } else {
         var rawFake = localStorage.getItem(FAKE_KEY);
         if (rawFake === 'on') pauseMode = 'silencio';
@@ -948,9 +952,10 @@
   // Clamped a [0, duration] + try/catch: setPositionState LANZA si duration
   // no es finito o position > duration. playbackRate: 1 (nunca variamos).
   function pushPosition(dur, pos) {
-    // v4 · RECETA TWITCH: cero setPositionState — para un elemento VIDEO,
-    // iOS muestra el scrubber nativo por su cuenta; no se toca.
-    if (pauseMode === 'twitch') return;
+    // v4/v5 · RECETA TWITCH/PLAYER: cero setPositionState — para un
+    // elemento VIDEO, iOS muestra el scrubber nativo por su cuenta; no se
+    // toca (y setPositionState es sospechoso de romper la pausa nativa).
+    if (pauseMode === 'twitch' || pauseMode === 'player') return;
     if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
     if (typeof navigator.mediaSession.setPositionState !== 'function') return;
     if (!isFinite(dur) || dur <= 0) return;
@@ -1044,10 +1049,11 @@
     try { ms.setActionHandler('seekbackward', null); } catch (e) {}
     try { ms.setActionHandler('seekforward', null); } catch (e) {}
 
-    if (pauseMode === 'nativa') {
-      // Modo nativa ⇒ grupo de control v2/v3: sin handlers ⏸/▶, iOS pausa
-      // nativamente. Se retiran EXPLÍCITAMENTE por si se registraron antes
-      // de cambiar de modo (el cambio llama registerHandlers() al vuelo).
+    if (pauseMode === 'nativa' || pauseMode === 'player') {
+      // nativa/player ⇒ ⏸/▶ 100% NATIVOS (sin handler), con los
+      // ⏭⏮/scrubber ya registrados arriba. Se retiran EXPLÍCITAMENTE por
+      // si se registraron antes de cambiar de modo al vuelo.
+      // player = LA RECETA FINAL: twitch + botones de salto.
       try { ms.setActionHandler('pause', null); } catch (e) {}
       try { ms.setActionHandler('play', null); } catch (e) {}
       return;
@@ -1093,11 +1099,11 @@
 
   /* ---------- audioSession (Safari 17+): silencioso si no existe ---------- */
 
-  // v4 · GATED: solo en modos != 'twitch' — la receta twitch no toca la
-  // sesión (twitch.tv no la toca). Se llama en el arranque (ya con el modo
-  // persistido cargado) y al cambiar de modo al vuelo.
+  // v4/v5 · GATED: solo en modos con maquinaria propia (muda/silencio) —
+  // twitch y player no tocan la sesión (twitch.tv no la toca; y
+  // audioSession.type es sospechoso de romper la pausa nativa).
   function applyAudioSessionType() {
-    if (pauseMode === 'twitch') return;
+    if (pauseMode === 'twitch' || pauseMode === 'player') return;
     try {
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
     } catch (e) {}
@@ -1361,7 +1367,7 @@
   }
 
   function setPauseMode(mode) {
-    if (mode !== 'twitch' && mode !== 'nativa' && mode !== 'muda' && mode !== 'silencio') return;
+    if (mode !== 'player' && mode !== 'twitch' && mode !== 'nativa' && mode !== 'muda' && mode !== 'silencio') return;
     if (mode !== pauseMode) {
       var prev = pauseMode;
       pauseMode = mode;
@@ -1378,7 +1384,7 @@
         // modos anteriores — una carga fresca en twitch jamás los toca.
         clearAllActionHandlers();
       }
-      if (mode !== 'twitch') applyAudioSessionType();   // twitch: nunca
+      if (mode !== 'twitch' && mode !== 'player') applyAudioSessionType();   // twitch/player: nunca
       registerHandlers();   // twitch: metadata ONLY; resto: según modo
       try { localStorage.setItem(MODE_KEY, pauseMode); } catch (e) {}
       syncState();

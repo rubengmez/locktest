@@ -480,6 +480,39 @@ El hook de depuración crece: `window.__locktest` añade `enterMutePause`,
 `exitMuteResume`, `audioSession()` (estado de la sesión o `'n/d'`),
 `pauseMode()`, `sourceMode()` y `element()` (`'VIDEO'`).
 
+## v5 — Modo Player: la receta final (twitch + botones de salto)
+
+Requisito cerrado tras el test v4 en el iPhone: **es necesario poder pasar
+de pista desde la pantalla bloqueada** — y en la web de iOS el ÚNICO
+mecanismo para que el lock screen muestre ⏭/⏮ es registrar los handlers
+`nexttrack`/`previoustrack` (twitch.tv tampoco los tiene: su directo no
+tiene cola; con cero handlers, iOS no dibuja los botones).
+
+`player` es exactamente eso: la receta twitch del v4 **más** los handlers
+de salto y scrubber:
+
+| Pieza | 🎵 Player |
+|---|---|
+| Elemento | `<video playsinline>` (ruta nativa de AVPlayer) |
+| ⏸/▶ | **100% nativos** (sin handler de pause/play) |
+| ⏭/⏮ lock screen | handlers `nexttrack`/`previoustrack` |
+| Scrubber | handler `seekto` (±10 s a null, como siempre) |
+| `navigator.audioSession.type` | **NUNCA** (sospechoso de interferir la pausa nativa) |
+| `setPositionState` | **NUNCA** (en un VIDEO el scrubber es nativo; otro sospechoso) |
+
+Es el default (`'player'`) y migra a quien viniera de `'twitch'` — además
+queda `'twitch'` como control puro, `'nativa'` con los DOS sospechosos
+incluidos (aisla si la pausa se rompe por `audioSession.type`/
+`setPositionState` y no por los handlers), y muda/silencio de último
+recurso.
+
+**La única incógnita que queda por validar en iPhone**: con los handlers
+de salto registrados, ¿la pausa nativa de twitch sigue funcionando
+(⏸ → 60 s → ▶ → reanuda en el segundo exacto)? Si player falla la pausa
+y twitch la tenía, los handlers son el culpable y `'nativa'` separa los
+otros dos sospechosos. Si player pasa todo → **reproductor cerrado**:
+video + metadata + handlers de salto, cero maquinaria de emergencia.
+
 ## Ficheros del kit
 
 | Fichero | Descripción |
