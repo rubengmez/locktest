@@ -513,6 +513,40 @@ y twitch la tenía, los handlers son el culpable y `'nativa'` separa los
 otros dos sospechosos. Si player pasa todo → **reproductor cerrado**:
 video + metadata + handlers de salto, cero maquinaria de emergencia.
 
+## v6 — Audio vs video: el layout del lock screen sigue al ELEMENTO
+
+El test v5 en el iPhone dio el dato que cierra el diagnóstico: con el
+elemento `<video>` y los handlers `nexttrack`/`previoustrack`
+registrados, el lock screen mostró **botones de ±10 s** (controles de
+VÍDEO) en vez de ⏮⏭. Y en las v1–v3 (elemento `<audio>`) los ⏭⏮ SÍ
+salían y funcionaban con los mismos handlers.
+
+Conclusión: **iOS dibuja los botones del lock screen según el tipo de
+elemento**, no según los handlers: `<audio>` ⇒ controles de música;
+`<video>` ⇒ controles de vídeo (±10 s, como cualquier película — y como
+twitch.tv, que es un directo y por eso tampoco tiene salto).
+
+La consecuencia: para una app de MÚSICA el elemento debe ser `<audio>`.
+Y queda exactamente UNA celda de la matriz sin probar en el iPhone:
+
+| Elemento | Handlers salto | audioSession/positionState | Botones | Pausa nativa |
+|---|---|---|---|---|
+| `<audio>` (v1–v3) | ✓ | **sí (interferían)** | ⏮⏭ ✓ | ✗ murió |
+| `<video>` (v4–v5) | ✓ | no | ±10 s ✗ | ¿? |
+| **`<audio>` (v6, default)** | ✓ | **NUNCA** | ⏮⏭ (esperado) | **¿? ← el test** |
+
+El toggle **Elemento: 🔊 audio / 📺 video** (persistido en
+`locktest-element`, default audio) permite comparar ambos en el mismo
+día. El swap se aplica al arrancar (recarga la página al cambiar).
+
+**Si la celda v6 da ⏮⏭ + pausa nativa → RECEPTOR CERRADO**: `<audio>` +
+metadata + handlers de salto + nada más — y el villano de toda la saga
+habría sido `navigator.audioSession.type`/`setPositionState`, no el
+audio. **Si la pausa muere en audio puro** → el trade-off es fundamental:
+audio da los botones pero iOS mata la sesión al pausar; video da pausa
+nativa pero botones de vídeo → la solución es audio + pausa muda
+(maquinaria JS, modo 🔇).
+
 ## Ficheros del kit
 
 | Fichero | Descripción |

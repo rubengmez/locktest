@@ -225,7 +225,7 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub"><strong>v5 · modo Player</strong> — &lt;video&gt; nativo estilo twitch + ⏭⏮ y scrubber por handlers + pausa 100% nativa · respaldos: twitch/nativa/muda/silencio · telemetría de sesión y fuente red/blob en el desplegable final</p>
+<p class="sub"><strong>v6 · audio vs video</strong> — el lock screen de iOS dibuja los botones según el TIPO de elemento: 🔊 audio ⇒ ⏮⏭ música (default) · 📺 video ⇒ ±10 s · el test de la celda que falta: audio puro + handlers de salto + pausa 100% nativa · respaldos y telemetría en el desplegable final</p>
 
 <!-- v4 · EL ELEMENTO ES <video> (ruta nativa tipo Twitch): los WAV
      solo-audio se reproducen igual (no hay pista de vídeo), playsinline
@@ -257,12 +257,12 @@
 <details id="diag">
   <summary>🧰 Kit de diagnóstico v4 — protocolo twitch, modos de pausa, fuente, telemetría de sesión, veredictos y log</summary>
 
-  <h2>Protocolo en el iPhone (v5 · la receta final)</h2>
+  <h2>Protocolo en el iPhone (v6 · la celda que falta)</h2>
   <ol>
-    <li><strong>EL TEST · modo 🎵 PLAYER (default) en una pestaña de Safari</strong>: pulsa <strong>▶</strong> → <strong>bloquea</strong> con el tono sonando → <strong>⏭/⏮ del lock screen</strong>: ¿saltan de pista? → <strong>⏸</strong> → espera <strong>60 s</strong> → <strong>▶</strong> → ¿reanuda EN EL SEGUNDO EXACTO? → arrastra el scrubber del widget.</li>
-    <li>Mismo modo <strong>🎵 PLAYER</strong> en la <strong>PWA instalada</strong> (icono de pantalla de inicio).</li>
-    <li>Activa <strong>Fuente: 💾 blob</strong> y repite el modo player (pestaña y PWA) — <strong>el modo offline simulado debe comportarse igual que la red</strong>.</li>
-    <li><strong>Solo si la pausa falla en player</strong>: compara con <strong>📺 Twitch</strong> (cero handlers: si ahí la pausa funciona, los handlers son el culpable) y con <strong>⏸ Nativa</strong> (handlers + audioSession + positionState: aísla los sospechosos). <strong>🔇 Muda</strong> y <strong>🤫 Silencio</strong> quedan de último recurso.</li>
+    <li><strong>EL TEST · 🎵 PLAYER + 🔊 AUDIO (default) en una pestaña de Safari</strong>: pulsa <strong>▶</strong> → <strong>bloquea</strong> con el tono sonando → ¿salen <strong>⏭/⏮ de música</strong> en el widget? → pulsa <strong>⏭</strong>: ¿salta de pista? → <strong>⏸</strong> → espera <strong>60 s</strong> → <strong>▶</strong> → <strong>¿reanuda EN EL SEGUNDO EXACTO?</strong> (si aparece scrubber, pruébalo también).</li>
+    <li>Mismo test en la <strong>PWA instalada</strong> (icono de pantalla de inicio).</li>
+    <li>Activa <strong>Fuente: 💾 blob</strong> y repite (pestaña y PWA) — <strong>el modo offline simulado debe comportarse igual que la red</strong>.</li>
+    <li><strong>Si la pausa falla con audio</strong>: compara con <strong>📺 Video</strong> (±10 s pero pausa nativa — confirma el trade-off) y con los modos <strong>⏸ Nativa</strong> (aísla audioSession/positionState) y <strong>🔇 Muda</strong> (pausa por JS: el histórico compromiso).</li>
   </ol>
   <p class="note">Si <strong>DESLIZAS la app para cerrarla</strong> en el app switcher, TODO muere (igual que las apps nativas) — no es un fallo.</p>
 
@@ -288,6 +288,12 @@
     <button type="button" class="segopt" data-source="blob">💾 Blob (offline)</button>
   </div>
   <p class="note"><strong>💾 Blob</strong> precarga los 5 WAV (fetch → objectURL) y TODA asignación de src pasa por el mapa: simula EXACTAMENTE el modo offline de la app real (pistas en Cache API → blob URLs). Validará en iPhone: (1) pausa nativa + ▶ con blob como fuente en twitch, (2) swaps de blob con el móvil bloqueado. Persistido en <em>locktest-source</em>.</p>
+  <h2>Elemento (v6 · botones de música vs vídeo)</h2>
+  <div class="seg" id="segElement" role="group" aria-label="Elemento multimedia">
+    <button type="button" class="segopt" data-element="audio">🔊 Audio (⏮⏭)</button>
+    <button type="button" class="segopt" data-element="video">📺 Video (±10 s)</button>
+  </div>
+  <p class="note"><strong>🔊 Audio</strong> (default): iOS dibuja controles de <strong>MÚSICA</strong> en el lock screen (⏮⏭ con handlers — validado en v1–v3). <strong>📺 Video</strong>: controles de <strong>VÍDEO</strong> (±10 s aunque haya handlers, como v5 comprobó en iPhone). El cambio recarga la página; persistido en <em>locktest-element</em>.</p>
   <div class="row2">
     <button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
     <button id="btnReset" class="sec">Reiniciar datos</button>
@@ -326,7 +332,7 @@
   </details>
 </details>
 
-<footer>LockTest <strong>v5 · modo Player</strong> — elemento <code>&lt;video playsinline&gt;</code>, fuente red/blob y cinco modos (🎵 player · 📺 twitch · ⏸ nativa · 🔇 muda · 🤫 silencio) · sin dependencias · paths relativos</footer>
+<footer>LockTest <strong>v6 · audio vs video</strong> — elemento conmutable 🔊/📺, cinco modos (🎵 player · 📺 twitch · ⏸ nativa · 🔇 muda · 🤫 silencio), fuente red/blob · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
@@ -349,6 +355,26 @@
   var MODE_KEY = 'locktest-pausemode';   // v4: 'twitch' | 'nativa' | 'muda' | 'silencio' (default 'twitch')
   var SRC_KEY = 'locktest-source';       // v4: 'red' | 'blob' (default 'red')
   var LOG_CAP = 500;
+
+  // v6 · ELEMENTO: el layout del lock screen de iOS sigue al TIPO de
+  // elemento — <audio> ⇒ controles de MÚSICA (⏮⏭ con handlers, v1–v3);
+  // <video> ⇒ controles de VÍDEO (±10 s aunque haya handlers, v5). El
+  // swap se aplica AL ARRANCAR (los listeners se atan después de esto).
+  var EL_KEY = 'locktest-element';
+  var elPref = 'audio';
+  try {
+    var rawEl = localStorage.getItem(EL_KEY);
+    if (rawEl === 'audio' || rawEl === 'video') elPref = rawEl;
+  } catch (e) { /* audio */ }
+  if (elPref === 'audio' && document.getElementById('player').tagName === 'VIDEO') {
+    var vidNode = document.getElementById('player');
+    var audNode = document.createElement('audio');
+    audNode.id = 'player';
+    audNode.preload = 'auto';
+    audNode.loop = true;
+    audNode.src = vidNode.getAttribute('src');
+    vidNode.parentNode.replaceChild(audNode, vidNode);
+  }
 
   var player = document.getElementById('player');
   var segOpts = Array.prototype.slice.call(
@@ -639,6 +665,31 @@
       });
     })(srcOpts[si]);
   }
+
+  /* ---------- v6 · toggle de elemento (audio/video) ---------- */
+
+  var elOpts = document.querySelectorAll('[data-element]');
+
+  function updateElementUI() {
+    for (var ei = 0; ei < elOpts.length; ei++) {
+      var eon = elOpts[ei].getAttribute('data-element') === elPref;
+      elOpts[ei].classList.toggle('on', eon);
+      elOpts[ei].setAttribute('aria-pressed', eon ? 'true' : 'false');
+    }
+  }
+
+  for (var eij = 0; eij < elOpts.length; eij++) {
+    (function (ebtn) {
+      ebtn.addEventListener('click', function () {
+        var want = ebtn.getAttribute('data-element');
+        if (want !== elPref) {
+          try { localStorage.setItem(EL_KEY, want); } catch (e) {}
+          location.reload();   // el swap del elemento se aplica al arrancar
+        }
+      });
+    })(elOpts[eij]);
+  }
+  updateElementUI();
 
   /* ---------- v3 · cambio de pista (mismo camino para el wrap, ⏭/⏮ y la cola) ---------- */
 
@@ -1623,7 +1674,7 @@
     },
     pauseMode: function () { return pauseMode; },      // v4 · modo activo
     sourceMode: function () { return sourceMode; },    // v4 · fuente activa
-    element: function () { return player.tagName; },   // v4 · 'VIDEO'
+    element: function () { return player.tagName; },   // v6 · 'AUDIO' o 'VIDEO' según el toggle
     player: player,
     state: state               // state() snapshot · state.* campos vivos (state.queueIdx)
   };
