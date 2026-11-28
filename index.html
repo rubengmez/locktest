@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<title>LockTest — Reproductor de referencia</title>
+<title>LockTest v4 — Reproductor de referencia</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -48,29 +48,40 @@
   }
   button:active { transform: scale(0.98); }
   button.sec { background: #2A2A2E; color: #EDEDED; }
-  label.toggle {
-    display: block;
-    margin: 12px 0;
-    padding: 14px 16px;
+  /* ---------- v4 · selector segmentado de modo de pausa ---------- */
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px;
+    margin: 12px 0 4px;
+  }
+  .segopt {
+    width: auto;
+    margin: 0;
+    padding: 14px 4px;
+    font-size: 16px;
     border: 1px solid #333;
-    border-radius: 14px;
+    border-radius: 12px;
     background: #1A1A1D;
-    font-size: 19px;
-    line-height: 1.45;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+    color: #EDEDED;
   }
-  label.toggle:active { transform: scale(0.99); }
-  label.toggle:has(input:checked) { border-color: #FF7A1A; }
-  label.toggle input {
-    width: 30px;
-    height: 30px;
-    margin: 0 10px 0 0;
-    vertical-align: -8px;
-    accent-color: #FF7A1A;
-    cursor: pointer;
+  .segopt.on { background: #FF7A1A; border-color: #FF7A1A; color: #141414; }
+  ul.modes { margin: 8px 0 0; padding-left: 22px; color: #A0A0A0; font-size: 15px; line-height: 1.5; }
+  ul.modes li { margin: 6px 0; }
+  ul.modes strong { color: #EDEDED; }
+  ul.modes code { color: #FF9A47; }
+  .note { color: #A0A0A0; font-size: 15px; margin: 10px 0 0; }
+  /* ---------- v4 · el elemento es <video> (ruta nativa tipo Twitch) ---------- */
+  #player {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    width: 2px;
+    height: 2px;
+    opacity: 0.02;
+    pointer-events: none;
+    z-index: 0;
   }
-  label.toggle small { color: #A0A0A0; font-size: 15px; font-weight: 400; }
   #results {
     background: #1A1A1D;
     border: 1px solid #333;
@@ -214,9 +225,13 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub"><strong>v3 · reproductor de referencia</strong> — cola, ⏮⏯⏭ con semántica real, shuffle/repeat, seek y scrubber del lock screen · receta anti-bloqueo validada en iPhone · kit de diagnóstico en el desplegable final</p>
+<p class="sub"><strong>v4 · modo Twitch + pausa muda + telemetría de sesión</strong> — el elemento pasa a &lt;video&gt; con la receta de twitch.tv (default), escalera de respaldo nativa/muda/silencio y microscopio de la sesión de audio · kit de diagnóstico en el desplegable final</p>
 
-<audio id="player" preload="auto" src="tone-a.wav" loop></audio>
+<!-- v4 · EL ELEMENTO ES <video> (ruta nativa tipo Twitch): los WAV
+     solo-audio se reproducen igual (no hay pista de vídeo), playsinline
+     evita el fullscreen/inline de iOS, loop sigue siendo la receta #1.
+     Mismo id y mismas propiedades/eventos que el <audio> de la v3. -->
+<video id="player" playsinline webkit-playsinline loop preload="auto" src="tone-a.wav"></video>
 
 <section id="np">
   <img id="npArt" src="icon-a.png" alt="Artwork de la pista">
@@ -240,22 +255,38 @@
 <div id="queueList"></div>
 
 <details id="diag">
-  <summary>🧰 Kit de diagnóstico v2.1 — protocolo, contadores, veredictos y log</summary>
+  <summary>🧰 Kit de diagnóstico v4 — protocolo twitch, modos de pausa, fuente, telemetría de sesión, veredictos y log</summary>
 
-  <h2>Protocolo en el iPhone</h2>
-  <ol start="0">
-    <li><strong>(Control)</strong> Con el toggle <strong>OFF</strong>: reproduce, bloquea, pulsa ⏸, espera, pulsa ▶ → comprueba que <strong>NO vuelve</strong> (comportamiento nativo).</li>
-    <li>Toggle <strong>ON</strong>. Pulsa <strong>▶</strong> y bloquea el iPhone con el tono sonando.</li>
-    <li>Bloqueado: pulsa <strong>⏸</strong> del widget → el título debería pasar a <strong>“⏸ En pausa (silencio activo)”</strong> (señal de que el handler corrió, no iOS).</li>
-    <li>Espera <strong>30&nbsp;s</strong> (o más). v2.1: al pulsarse el ⏸, el kit intenta <strong>revivir la sesión automáticamente</strong> dentro de la ventana de gracia (verás <em>rescueattempt</em> en el log). Bloqueado: pulsa <strong>▶</strong> → ¿vuelve el tono? ¿sigue funcionando ⏭?</li>
-    <li><strong>v3 · scrubber</strong>: con el móvil bloqueado y el tono sonando, arrastra el <strong>scrubber del widget</strong> → la posición de la pista debe moverse (única pieza nueva aún sin validar en iPhone).</li>
-    <li>Desbloquea y mira <strong>“reanudación real oculta”</strong> y <strong>“⏸ nativo mientras oculto”</strong>.</li>
-    <li>Repite también: pausa <strong>EN primer plano</strong>, bloquea, pulsa ▶ (valida el rescate del <em>visibilitychange</em>). Anota resultados por separado en <strong>pestaña Safari</strong> y en la <strong>app instalada</strong>.</li>
+  <h2>Protocolo en el iPhone (v4 · la experiencia Twitch)</h2>
+  <ol>
+    <li><strong>EL TEST · modo 📺 TWITCH en una pestaña de Safari</strong> (como abres Twitch): pulsa <strong>▶</strong> → <strong>bloquea</strong> el iPhone con el tono sonando → pulsa <strong>⏸</strong> del widget → espera <strong>60 s</strong> → pulsa <strong>▶</strong> → ¿vuelve el tono? → mira el scrubber nativo (y que ⏭/⏮ no aparecen: vídeo puro) → <strong>es la experiencia Twitch, o no lo es</strong>.</li>
+    <li>Mismo modo <strong>📺 TWITCH</strong> en la <strong>PWA instalada</strong> (icono de pantalla de inicio): ¿se mantiene?</li>
+    <li>Activa <strong>Fuente: 💾 blob</strong> y repite el modo twitch (pestaña y PWA): pausa, 60 s, ▶, ⏭ — <strong>el modo offline simulado debe comportarse igual que la red</strong>.</li>
+    <li><strong>Solo si 1–3 fallan</strong>: la escalera de respaldo — cambia a <strong>⏸ Nativa</strong>, luego <strong>🔇 Muda</strong>, luego <strong>🤫 Silencio</strong> (app a 2º plano + bloqueo) y compara qué rompe y qué aguanta.</li>
   </ol>
+  <p class="note">Si <strong>DESLIZAS la app para cerrarla</strong> en el app switcher, TODO muere (igual que las apps nativas) — no es un fallo.</p>
 
-  <h2>Modo y controles del kit</h2>
-  <label class="toggle"><input type="checkbox" id="chkFakePause"> <strong>🤫 Modo pausa falsa</strong><br>
-  <small>ON: ⏸/▶ del lock screen secuestrados + silencio.wav en loop · OFF: pausa nativa (control v1)</small></label>
+  <h2>Modo de pausa (v4) y controles del kit</h2>
+  <div class="seg" id="segPauseMode" role="group" aria-label="Modo de pausa">
+    <button type="button" class="segopt" data-mode="twitch">📺 Twitch</button>
+    <button type="button" class="segopt" data-mode="nativa">⏸ Nativa</button>
+    <button type="button" class="segopt" data-mode="muda">🔇 Muda</button>
+    <button type="button" class="segopt" data-mode="silencio">🤫 Silencio</button>
+  </div>
+  <ul class="modes">
+    <li><strong>📺 Twitch</strong> (default) — la receta de twitch.tv: <code>&lt;video&gt;</code> + metadata y NADA más (cero handlers, cero <code>audioSession.type</code>, cero <code>setPositionState</code>). Pausa/▶/scrubber 100% nativos; el avance automático de cola sigue vivo (page-side, invisible para iOS).</li>
+    <li><strong>⏸ Nativa</strong> — v1 + instrumentación v3 (metadata, ⏭⏮/seekto, scrubber): sin handlers ⏸/▶. Aísla qué parte de NUESTRO código interfiere.</li>
+    <li><strong>🔇 Muda</strong> — v4: ⏸ = <strong>muted sin detener el elemento</strong> (la sesión no debería poder morir); ▶ = seek al segundo exacto + unmute, sin <code>play()</code>.</li>
+    <li><strong>🤫 Silencio</strong> — maquinaria v2–v3 intacta: ⏸/▶ secuestrados + silence.wav en loop + rescate v2.1.</li>
+  </ul>
+  <p class="note">Persistido en <em>locktest-pausemode</em> (default twitch). La clave v3 <em>locktest-fakepause</em> migra sola: on ⇒ silencio · off ⇒ nativa.</p>
+
+  <h2>Fuente de audio (v4 · offline simulado)</h2>
+  <div class="seg" id="segSource" role="group" aria-label="Fuente de audio">
+    <button type="button" class="segopt" data-source="red">🔗 Red</button>
+    <button type="button" class="segopt" data-source="blob">💾 Blob (offline)</button>
+  </div>
+  <p class="note"><strong>💾 Blob</strong> precarga los 5 WAV (fetch → objectURL) y TODA asignación de src pasa por el mapa: simula EXACTAMENTE el modo offline de la app real (pistas en Cache API → blob URLs). Validará en iPhone: (1) pausa nativa + ▶ con blob como fuente en twitch, (2) swaps de blob con el móvil bloqueado. Persistido en <em>locktest-source</em>.</p>
   <div class="row2">
     <button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
     <button id="btnReset" class="sec">Reiniciar datos</button>
@@ -275,11 +306,17 @@
         <tr><td>reanudación real oculta</td><td class="num big" id="cResumeOk">0</td></tr>
         <tr><td>⏸ nativo mientras oculto (malo)</td><td class="num" id="cNativePause">0</td></tr>
         <tr><td>🚑 revivido tras pausa nativa</td><td class="num" id="cRevive">0</td></tr>
+        <tr><td>🔇 mutepause (total / oculto)</td><td class="num" id="cMutePause">0 / 0</td></tr>
+        <tr><td>🔊 muteresume (total / oculto)</td><td class="num" id="cMuteResume">0 / 0</td></tr>
+        <tr><td>🔊 sesión de audio</td><td class="num" id="cSession">n/d</td></tr>
+        <tr><td>sesión inactiva mientras oculto</td><td class="num" id="cSessionDead">0</td></tr>
+        <tr><td>fuente actual</td><td class="num" id="cSource">🔗 red · 0/5</td></tr>
         <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
       </tbody>
     </table>
     <div id="verdict" class="verdict none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
     <div id="pauseverdict" class="verdict none">Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.</div>
+    <div id="muteverdict" class="verdict none">Sin datos de pausa muda: prueba el protocolo con el modo MUDA activo.</div>
   </div>
 
   <details>
@@ -288,7 +325,7 @@
   </details>
 </details>
 
-<footer>LockTest <strong>v3 · reproductor de referencia</strong> · receta anti-bloqueo validada (loop + wrap + re-registro + pausa falsa + rescate v2.1) · sin dependencias · paths relativos</footer>
+<footer>LockTest <strong>v4 · modo Twitch + telemetría de sesión</strong> — elemento <code>&lt;video playsinline&gt;</code>, fuente red/blob y cuatro modos de pausa (📺 twitch · ⏸ nativa · 🔇 muda · 🤫 silencio) · sin dependencias · paths relativos</footer>
 
 <script>
 (function () {
@@ -307,11 +344,18 @@
 
   var LOG_KEY = 'locktest-log';
   var CNT_KEY = 'locktest-counters';
-  var FAKE_KEY = 'locktest-fakepause';   // toggle "Modo pausa falsa" ('On'/'off')
+  var FAKE_KEY = 'locktest-fakepause';   // legacy v3 ('on'/'off') — SOLO migración a MODE_KEY
+  var MODE_KEY = 'locktest-pausemode';   // v4: 'twitch' | 'nativa' | 'muda' | 'silencio' (default 'twitch')
+  var SRC_KEY = 'locktest-source';       // v4: 'red' | 'blob' (default 'red')
   var LOG_CAP = 500;
 
   var player = document.getElementById('player');
-  var chkFakePause = document.getElementById('chkFakePause');
+  var segOpts = Array.prototype.slice.call(
+    document.querySelectorAll('#segPauseMode .segopt')
+  );
+  var srcOpts = Array.prototype.slice.call(
+    document.querySelectorAll('#segSource .segopt')
+  );
   var npCard = document.getElementById('np');
   var npArt = document.getElementById('npArt');
   var npTitle = document.getElementById('npTitle');
@@ -332,9 +376,10 @@
   var lastTime = 0;    // último currentTime visto en 'timeupdate'
   var log = [];
 
-  /* ---------- estado del modo "pausa falsa" (v2, intacto) ---------- */
-  var fakePauseOn = true;        // toggle ON por defecto: handlers ⏸/▶ secuestrados
-  var userPaused = false;        // estamos en pausa falsa: suena el silencio
+  /* ---------- estado del modo de pausa (v2 intacta + v4) ---------- */
+  var pauseMode = 'twitch';      // v4: 'twitch' | 'nativa' | 'muda' | 'silencio' — default: la receta de twitch.tv
+  var userPaused = false;        // estamos "en pausa": silencio (v2) o muda (v4)
+  var pausedVia = null;          // v4: 'silence' | 'mute' — a cuál volver al reanudar
   var savedTime = 0;             // posición de la pista en el momento de pausar
   var lastMusicTrack = 'a';     // pista anterior a entrar en silencio
   var lastMusicQueueIdx = 0;     // su posición en la cola
@@ -349,6 +394,13 @@
   var rescueTries = 0;
   var wasNativeDead = false;
   var RESCUE_DELAYS = [250, 500, 1000, 2000, 4000, 8000, 15000, 30000];
+
+  /* ---------- v4 · extras: pausa muda, telemetría y fuente ---------- */
+  var pbStateChecked = false;    // 'pbstate' {supported} se loguea UNA vez
+  var lastSessionState = 'init'; // 'from' del siguiente 'sessionstate'
+  var sourceMode = 'red';        // v4: 'red' | 'blob' — fuente de los WAV
+  var blobMap = {};              // 'tone-a.wav' → 'blob:...' (offline simulado)
+  var blobUrls = [];             // objectURLs vivos (para revocar al reconstruir)
 
   /* ---------- estado v3 del reproductor ---------- */
   var shuffleOn = false;        // shuffle: siguiente aleatorio DISTINTO de la actual
@@ -367,7 +419,10 @@
       fakePauseTotal: 0, fakePauseHidden: 0,
       fakePlayTotal: 0, fakePlayHidden: 0,
       resumeOkHidden: 0, nativePauseHidden: 0,
-      reviveOkHidden: 0
+      reviveOkHidden: 0,
+      mutePauseTotal: 0, mutePauseHidden: 0,      // v4 · pausa muda
+      muteResumeTotal: 0, muteResumeHidden: 0,     // v4 · reanudación muda
+      sessionDeadHidden: 0                         // v4 · sesión inactiva mientras oculto
     };
   }
   var counters = freshCounters();
@@ -392,10 +447,24 @@
       }
     } catch (e) { /* contadores a cero */ }
     try {
-      // v2: toggle "Modo pausa falsa" — ausente ⇒ ON (por defecto)
-      var rawFake = localStorage.getItem(FAKE_KEY);
-      if (rawFake !== null) fakePauseOn = (rawFake !== 'off');
-    } catch (e) { /* toggle ON */ }
+      // v4: selector de modo de pausa ('twitch' | 'nativa' | 'muda' | 'silencio').
+      // Compatibilidad: si NO existe la clave nueva, se migra la v3
+      // 'locktest-fakepause': 'on' ⇒ silencio, 'off' ⇒ nativa. Ausente toda
+      // clave ⇒ 'twitch' (default v4: la receta de twitch.tv a validar).
+      var rawMode = localStorage.getItem(MODE_KEY);
+      if (rawMode === 'twitch' || rawMode === 'nativa' || rawMode === 'muda' || rawMode === 'silencio') {
+        pauseMode = rawMode;
+      } else {
+        var rawFake = localStorage.getItem(FAKE_KEY);
+        if (rawFake === 'on') pauseMode = 'silencio';
+        else if (rawFake === 'off') pauseMode = 'nativa';
+      }
+    } catch (e) { /* default 'twitch' */ }
+    try {
+      // v4: fuente de audio — 'red' | 'blob' (ausente ⇒ red)
+      var rawSrc = localStorage.getItem(SRC_KEY);
+      if (rawSrc === 'red' || rawSrc === 'blob') sourceMode = rawSrc;
+    } catch (e) { /* default 'red' */ }
   }
 
   function saveState() {
@@ -427,6 +496,11 @@
       // 'fakeplay' oculto ⇒ a la espera del 'playing' que prueba la reanudación real.
       if (hidden) { counters.fakePlayHidden++; pendingFakeResume = true; }
     }
+    // v4: pausa muda — cuenta total y, si llegó oculto, la variante Hidden.
+    if (type === 'mutepause') { counters.mutePauseTotal++; if (hidden) counters.mutePauseHidden++; }
+    if (type === 'muteresume') { counters.muteResumeTotal++; if (hidden) counters.muteResumeHidden++; }
+    // v4: sesión de audio — cada transición a 'inactive' con la página oculta.
+    if (type === 'sessionstate' && hidden && extra && extra.to === 'inactive') counters.sessionDeadHidden++;
 
     saveState();
     render();
@@ -441,9 +515,125 @@
     } catch (e) {}
   }
 
+  // v4 · navigator.mediaSession.playbackState con feature-detect y try/catch.
+  // El PRIMER uso loguea 'pbstate' {supported} UNA vez (diagnóstico).
+  function setPlaybackState(st) {
+    var supported = false;
+    try {
+      supported = ('mediaSession' in navigator) && !!navigator.mediaSession &&
+        ('playbackState' in navigator.mediaSession);
+      if (supported) navigator.mediaSession.playbackState = st;
+    } catch (e) { supported = false; }
+    if (!pbStateChecked) {
+      pbStateChecked = true;
+      logEvent('pbstate', { supported: supported });
+    }
+  }
+
   function trackOf(id) {   // pista por id ('a'..'d'); nunca falla
     for (var i = 0; i < TRACKS.length; i++) if (TRACKS[i].id === id) return TRACKS[i];
     return TRACKS[0];
+  }
+
+  /* ---------- v4 · fuente de audio: red | blob (offline simulado) ---------- */
+
+  // TODA asignación de player.src pasa por aquí. En modo blob, el src pasa
+  // por el mapa de objectURLs (fetch → blob): simula EXACTAMENTE el modo
+  // offline de la app real (pistas en Cache API → blob URLs). Si el mapa
+  // aún no está listo, cae a la url de red y lo logea ('blobmiss').
+  function setSrc(url) {
+    if (sourceMode === 'blob') {
+      var b = blobMap[url];
+      if (b) { player.src = b; return; }
+      logEvent('blobmiss', { url: url });
+    }
+    player.src = url;
+  }
+
+  // Re-asignar el src ACTUAL (pista o silencio) manteniendo la posición:
+  // el swap entre fuentes queda idéntico al swap de pistas.
+  function reassignCurrentSrc() {
+    var t = player.currentTime || 0;
+    var wasPaused = player.paused;
+    var url = (current === 'silence') ? 'silence.wav' : trackOf(current).src;
+    setSrc(url);
+    if (current !== 'silence') pendingRestore = t;   // continuidad en 'loadedmetadata'
+    registerHandlers();    // mismo camino que cualquier swap de src
+    if (!wasPaused) safePlay();   // seguía sonando ⇒ sigue sonando
+    syncState();
+    updateControls();
+  }
+
+  // Precarga de los 5 WAV (tonos + silencio) como objectURLs.
+  function buildBlobMap(onReady) {
+    var files = [];
+    for (var i = 0; i < TRACKS.length; i++) files.push(TRACKS[i].src);
+    files.push('silence.wav');
+    var allReady = true;
+    for (var k = 0; k < files.length; k++) if (!blobMap[files[k]]) allReady = false;
+    if (allReady) { if (typeof onReady === 'function') onReady(); return; }
+    for (var j = 0; j < blobUrls.length; j++) {
+      try { URL.revokeObjectURL(blobUrls[j]); } catch (e) {}
+    }
+    blobMap = {};
+    blobUrls = [];
+    var pending = files.length;
+    files.forEach(function (f) {
+      fetch(f).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(function (b) {
+        var u = URL.createObjectURL(b);
+        blobMap[f] = u;
+        blobUrls.push(u);
+        logEvent('blobready', { url: f });
+      }).catch(function () {
+        logEvent('blobfail', { url: f });
+      }).then(function () {
+        pending--;
+        if (pending === 0 && typeof onReady === 'function') onReady();
+      });
+    });
+  }
+
+  // Mapa listo: si el elemento aún no está sobre su blob, moverlo (con
+  // continuidad de posición — reassignCurrentSrc hace el seek).
+  function onBlobMapReady() {
+    if (sourceMode !== 'blob') return;   // volvió a red mientras cargaba
+    var url = (current === 'silence') ? 'silence.wav' : trackOf(current).src;
+    if (blobMap[url] && player.src !== blobMap[url]) reassignCurrentSrc();
+  }
+
+  function updateSourceUI() {
+    for (var i = 0; i < srcOpts.length; i++) {
+      var on = srcOpts[i].getAttribute('data-source') === sourceMode;
+      srcOpts[i].classList.toggle('on', on);
+      srcOpts[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  function setSourceMode(mode) {
+    if (mode !== 'red' && mode !== 'blob') return;
+    if (mode !== sourceMode) {
+      var prev = sourceMode;
+      sourceMode = mode;
+      try { localStorage.setItem(SRC_KEY, sourceMode); } catch (e) {}
+      if (sourceMode === 'blob') buildBlobMap(onBlobMapReady);
+      // re-asignar el src actual YA (si el blob no está listo, fallback red
+      // + 'blobmiss'; onBlobMapReady lo moverá al blob en cuanto llegue)
+      reassignCurrentSrc();
+      logEvent('sourcemode', { from: prev, to: mode });
+      syncState();
+    }
+    updateSourceUI();
+  }
+
+  for (var si = 0; si < srcOpts.length; si++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        setSourceMode(btn.getAttribute('data-source'));
+      });
+    })(srcOpts[si]);
   }
 
   /* ---------- v3 · cambio de pista (mismo camino para el wrap, ⏭/⏮ y la cola) ---------- */
@@ -458,11 +648,22 @@
       silenceViaRescue = false;
       frozenPosition = false;
     }
+    // v4: saltar (⏭/⏮/wrap/cola) DESDE la pausa muda la deja — sin esto,
+    // la pista nueva sonaría MUDA (muted seguiría a true) y la UI seguiría
+    // congelada. El salto despausa (semántica v2-v3) y cambia de pista.
+    if (userPaused && pausedVia === 'mute') {
+      player.muted = false;
+      userPaused = false;
+      pausedVia = null;
+      frozenPosition = false;
+      seekBar.disabled = false;
+      setPlaybackState('playing');
+    }
     queueIdx = pos;
     current = TRACKS[queue[pos]].id;
     pendingRestore = 0;
     lastTime = 0;
-    player.src = TRACKS[queue[pos]].src;
+    setSrc(TRACKS[queue[pos]].src);   // v4: red o blob — toda asignación pasa por setSrc
     player.loop = true;   // loop persiste tras el swap, lo reafirmamos
     seekBar.disabled = false;
     safePlay();
@@ -526,7 +727,13 @@
     if (shuffleOn) { playQueuePos(randomOtherPos()); return; }
     if (queueIdx + 1 < queue.length) { playQueuePos(queueIdx + 1); return; }
     if (repeatMode === 'all') { playQueuePos(0); return; }
-    enterFakePause('auto');
+    if (pauseMode === 'nativa' || pauseMode === 'twitch') {
+      // v4: twitch/nativa = semántica NATIVA — fin de cola ⇒ pausa real
+      // (grupo de control; sin trucos de sesión).
+      try { player.pause(); } catch (e) {}
+      return;
+    }
+    enterFakePause('auto');   // silencio y muda: fin de lista sin matar la sesión
   }
 
   /* ---------- v2: pausa falsa (silencio activo en vez de pausa real) ---------- */
@@ -538,17 +745,22 @@
     if (current !== 'silence') {
       lastMusicTrack = current;             // pista a la que volver
       lastMusicQueueIdx = queueIdx;         // y su posición en la cola
-      savedTime = player.currentTime || 0;  // posición en el momento de pausar
+      // v4: caída desde la PAUSA MUDA — savedTime YA es el punto exacto que
+      // el usuario pausó; NO se machaca con la posición (avanzada y muda) a
+      // la que el elemento llegó: el ▶ debe volver al segundo pedido.
+      if (!(userPaused && pausedVia === 'mute')) savedTime = player.currentTime || 0;
       lastTrackDuration = player.duration;  // duración de la PISTA (no del silencio)
     }
     userPaused = true;
+    pausedVia = 'silence';       // v4: el estado ahora es silencio (a eso se vuelve)
     silenceViaRescue = (origen === 'rescue');
     pendingFakeResume = false;   // una pausa nueva invalida una reanudación pendiente
     pendingRestore = 0;
     current = 'silence';
     lastTime = 0;
     frozenPosition = true;       // el scrubber se congela YA (fijación única abajo)
-    player.src = 'silence.wav';
+    setSrc('silence.wav');       // v4: red o blob — toda asignación pasa por setSrc
+    player.muted = false;        // v4: si veníamos de la muda, normalizar el audio
     player.loop = true;    // loop ya era true; se reafirma
     safePlay();
     registerHandlers();    // metadata "⏸ En pausa (silencio activo)" + handlers
@@ -569,11 +781,13 @@
     queueIdx = lastMusicQueueIdx;
     current = lastMusicTrack;
     userPaused = false;
+    pausedVia = null;          // v4: ya no hay pausa de ningún tipo
     silenceViaRescue = false;
     frozenPosition = false;     // al salir, el scrubber vuelve con la pista real
     lastTime = 0;
     pendingRestore = savedTime;  // se aplica en 'loadedmetadata' (receta v2)
-    player.src = trackOf(current).src;
+    setSrc(trackOf(current).src);   // v4: red o blob — toda asignación pasa por setSrc
+    player.muted = false;       // v4 (defensivo): la pista restaurada debe OÍRSE
     player.loop = true;
     seekBar.disabled = false;
     safePlay();
@@ -590,28 +804,99 @@
   // congelan). Este es el único momento en que revivirla puede funcionar:
   // silencio + play() YA, con reintentos acotados dentro de la ventana.
   function tryRescue() {
-    if (!fakePauseOn || !document.hidden) return;
+    // v4: el rescate SOLO existe en silencio y muda — en twitch/nativa la
+    // pausa nativa es el comportamiento BAJO TEST y no se toca nada.
+    if ((pauseMode !== 'silencio' && pauseMode !== 'muda') || !document.hidden) return;
     if (rescueTries >= RESCUE_DELAYS.length) return;
     logEvent('rescueattempt', { n: rescueTries + 1 });
     if (current !== 'silence') {
       lastMusicTrack = current;
       lastMusicQueueIdx = queueIdx;
-      savedTime = player.currentTime || 0;
+      // v4: caída desde la pausa muda — savedTime YA es el punto exacto
+      // pausado por el usuario; no se machaca con la posición avanzada.
+      if (!(userPaused && pausedVia === 'mute')) savedTime = player.currentTime || 0;
       lastTrackDuration = player.duration;
       current = 'silence';
       lastTime = 0;
       frozenPosition = true;
-      player.src = 'silence.wav';
+      setSrc('silence.wav');   // v4: red o blob — toda asignación pasa por setSrc
+      player.muted = false;    // v4: venimos de la muda — normalizar el audio
       registerHandlers();
       pushPosition(lastTrackDuration, savedTime);   // fijar el scrubber UNA vez
       freezeSeekUI();
     }
     userPaused = true;          // quedamos "en pausa" (silencio activo)
+    pausedVia = 'silence';      // v4: el estado ahora es silencio
     silenceViaRescue = true;    // el contrapeso pausará al volver a visible
     safePlay();
     var delay = RESCUE_DELAYS[rescueTries];
     rescueTries++;
     rescueTimer = setTimeout(tryRescue, delay);
+    syncState();
+    updateControls();
+    updateNowPlaying();
+  }
+
+  /* ---------- v4: pausa muda (mute sin detener el elemento) ---------- */
+
+  // HIPÓTESIS v4: "pausar" = player.muted = true SIN parar el elemento.
+  // La sesión de audio no puede morir porque el elemento SIGUE reproduciendo
+  // (mudo): no hay "todo detenido" que iOS pueda derribar. "Reanudar" =
+  // seek de vuelta al punto exacto + unmute — NO hace falta play() (el
+  // muro de iOS) porque nunca hubo parada. Bonus UX: el lock screen sigue
+  // mostrando la CANCIÓN REAL pausada en el segundo exacto.
+  function enterMutePause(origen) {   // origen: 'handler' | 'button'
+    // Idempotente: ya está "en pausa" (muda o silencio) — el ⏸ no repite.
+    if (userPaused) return;
+    // Fallback de seguridad (documentado): si el elemento NO está
+    // reproduciendo y estamos OCULTOS, no se puede mutear lo que no suena —
+    // un elemento en pausa no produce audio y la sesión moriría igual.
+    // Última oportunidad: la maquinaria de SILENCIO (rescate v2.1).
+    if (player.paused && document.hidden) {
+      enterFakePause('rescue');
+      return;
+    }
+    // Primer plano con el elemento pausado de verdad: la "pausa" ya está
+    // hecha; se fija el estado para que ▶ sepa a dónde volver (y
+    // exitMuteResume completará con play(), legal en primer plano).
+    savedTime = player.currentTime || 0;
+    lastTrackDuration = player.duration;   // duración de la PISTA (para congelar)
+    userPaused = true;
+    pausedVia = 'mute';
+    silenceViaRescue = false;
+    pendingFakeResume = false;
+    pendingRestore = 0;
+    frozenPosition = true;    // setPositionState se fija UNA vez y se congela
+    player.muted = true;      // LA pausa muda: el elemento sigue reproduciendo, MUDO
+    pushPosition(lastTrackDuration, savedTime);
+    freezeSeekUI();
+    // metadata SIN CAMBIAR (no se llama a registerHandlers): la canción REAL
+    // sigue en el lock screen, pausada en el segundo exacto — más nativo
+    // que el silencio. Solo se declara el estado de reproducción:
+    setPlaybackState('paused');
+    logEvent('mutepause', { via: origen });
+    syncState();
+    updateControls();
+    updateNowPlaying();
+  }
+
+  // "Reproducir" tras una pausa muda: seek de vuelta al punto exacto y
+  // unmute. El elemento siguió reproduciéndose MUDO, así que NO se
+  // necesita play() — nunca hubo parada que iOS pudiera bloquear.
+  function exitMuteResume(origen) {   // origen: 'handler' | 'button'
+    try { player.currentTime = savedTime; } catch (e) {}
+    lastTime = player.currentTime;   // patrón v2 (seekto): evita un wrap fantasma
+    player.muted = false;
+    userPaused = false;
+    pausedVia = null;
+    silenceViaRescue = false;
+    frozenPosition = false;    // descongelar: el scrubber vuelve a seguir la pista
+    seekBar.disabled = false;
+    setPlaybackState('playing');
+    // Corner de primer plano: si el elemento acabó PAUSADO de verdad (no se
+    // pudo mutear lo que no sonaba), play() aquí es LEGAL (estamos visibles).
+    if (player.paused) safePlay();
+    logEvent('muteresume', { via: origen });
     syncState();
     updateControls();
     updateNowPlaying();
@@ -634,6 +919,20 @@
       syncState();
       return;
     }
+    // v4 · pausa muda: el scrubber congelado se mueve — se mueve SAVEDTIME
+    // (patrón del silencio); el elemento sigue su curso MUDO y el seek real
+    // llega en exitMuteResume.
+    if (userPaused && pausedVia === 'mute') {
+      var mpd = lastTrackDuration;
+      if (!isFinite(mpd) || mpd <= 0 || !isFinite(t)) return;
+      if (t < 0) t = 0;
+      if (t > mpd) t = mpd;
+      savedTime = t;
+      freezeSeekUI();
+      pushPosition(mpd, savedTime);
+      syncState();
+      return;
+    }
     var d = player.duration;
     if (!isFinite(d) || d <= 0 || !isFinite(t)) return;
     if (t < 0) t = 0;
@@ -649,6 +948,9 @@
   // Clamped a [0, duration] + try/catch: setPositionState LANZA si duration
   // no es finito o position > duration. playbackRate: 1 (nunca variamos).
   function pushPosition(dur, pos) {
+    // v4 · RECETA TWITCH: cero setPositionState — para un elemento VIDEO,
+    // iOS muestra el scrubber nativo por su cuenta; no se toca.
+    if (pauseMode === 'twitch') return;
     if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
     if (typeof navigator.mediaSession.setPositionState !== 'function') return;
     if (!isFinite(dur) || dur <= 0) return;
@@ -704,6 +1006,14 @@
       });
     } catch (e) {}
 
+    // ---- v4 · RECETA TWITCH: metadata y NADA MÁS ----
+    // Cero setActionHandler (ni siquiera los null de seek±), cero
+    // setPositionState (gate en pushPosition), cero audioSession.type
+    // (gate en el arranque). Pausa, ▶ y scrubber quedan 100% NATIVOS,
+    // como con twitch.tv. Una carga fresca en twitch jamás toca
+    // mediaSession más allá de la metadata.
+    if (pauseMode === 'twitch') return;
+
     try {
       ms.setActionHandler('nexttrack', function () {
         logEvent('nexttrack');
@@ -734,46 +1044,103 @@
     try { ms.setActionHandler('seekbackward', null); } catch (e) {}
     try { ms.setActionHandler('seekforward', null); } catch (e) {}
 
-    // ---- v2 · modo "pausa falsa" (solo con el toggle ON) ----
-    // El ⏸ del lock screen NO pausa el elemento: entra en silencio.wav en
-    // loop (la sesión sigue viva porque algo sigue sonando). El ▶ vuelve a
-    // la pista anterior en la posición guardada (savedTime, restaurada en
-    // 'loadedmetadata' con la metadata de la pista). CRÍTICO igual que el
-    // resto: van DENTRO de registerHandlers() para aprovechar el
-    // re-registro en cada 'playing'.
-    if (fakePauseOn) {
-      try {
-        ms.setActionHandler('pause', function () {
-          logEvent('pausehandler');
-          enterFakePause('handler');
-        });
-      } catch (e) {}
-      try {
-        ms.setActionHandler('play', function () {
-          logEvent('playhandler');
-          if (userPaused) {
-            exitFakePlay('handler');
-          } else {
-            safePlay();   // native-play residual: no había pausa falsa previa
-          }
-        });
-      } catch (e) {}
-    } else {
-      // Toggle OFF ⇒ grupo de control v1: sin handlers ⏸/▶, iOS pausa
+    if (pauseMode === 'nativa') {
+      // Modo nativa ⇒ grupo de control v2/v3: sin handlers ⏸/▶, iOS pausa
       // nativamente. Se retiran EXPLÍCITAMENTE por si se registraron antes
-      // de apagar el toggle (el cambio llama registerHandlers() al vuelo).
+      // de cambiar de modo (el cambio llama registerHandlers() al vuelo).
       try { ms.setActionHandler('pause', null); } catch (e) {}
       try { ms.setActionHandler('play', null); } catch (e) {}
+      return;
+    }
+
+    // ---- silencio (v2) y muda (v4): ⏸/▶ secuestrados ----
+    // CRÍTICO igual que el resto: van DENTRO de registerHandlers() para
+    // aprovechar el re-registro en cada 'playing' (iOS ignora registros
+    // previos a "Now Playing").
+    try {
+      ms.setActionHandler('pause', function () {
+        logEvent('pausehandler');
+        if (pauseMode === 'muda') enterMutePause('handler');
+        else enterFakePause('handler');
+      });
+    } catch (e) {}
+    try {
+      ms.setActionHandler('play', function () {
+        logEvent('playhandler');
+        if (userPaused) {
+          // v4: pausedVia dice a cuál pausa se vuelve (mute | silencio).
+          if (pausedVia === 'mute') exitMuteResume('handler');
+          else exitFakePlay('handler');
+        } else {
+          safePlay();   // native-play residual: no había pausa previa
+        }
+      });
+    } catch (e) {}
+  }
+
+  // v4 · transición HACIA twitch: retirar (una sola vez) todo handler de
+  // modos anteriores para que el lock screen quede 100% nativo. En una
+  // carga fresca en twitch jamás se llama a setActionHandler.
+  function clearAllActionHandlers() {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
+    var ms = navigator.mediaSession;
+    var acts = ['pause', 'play', 'nexttrack', 'previoustrack',
+                'seekto', 'seekbackward', 'seekforward'];
+    for (var i = 0; i < acts.length; i++) {
+      try { ms.setActionHandler(acts[i], null); } catch (e) {}
     }
   }
 
   /* ---------- audioSession (Safari 17+): silencioso si no existe ---------- */
 
-  try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
-  } catch (e) {}
+  // v4 · GATED: solo en modos != 'twitch' — la receta twitch no toca la
+  // sesión (twitch.tv no la toca). Se llama en el arranque (ya con el modo
+  // persistido cargado) y al cambiar de modo al vuelo.
+  function applyAudioSessionType() {
+    if (pauseMode === 'twitch') return;
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    } catch (e) {}
+  }
 
-  /* ---------- eventos del elemento <audio> ---------- */
+  /* ---------- v4 · telemetría de la sesión de audio (Audio Session API) ---------- */
+
+  // La sesión está 'active' SOLO mientras algo produce audio; pasa a
+  // 'inactive' cuando TODO se detiene (MDN). El statechange + el contador
+  // sessionDeadHidden convierten ese modelo en el microscopio del kit.
+  // Solo OBSERVA (nunca toca la sesión): operativo en todos los modos.
+  // Feature-detect: silencioso (y 'n/d' en el panel) donde no exista la
+  // API (p. ej. Chromium).
+  function sessionStateLabel() {
+    try {
+      if ('audioSession' in navigator && navigator.audioSession &&
+          typeof navigator.audioSession.state === 'string') {
+        var s = navigator.audioSession.state;
+        if (s === 'active') return 'activa';
+        if (s === 'inactive') return 'inactiva';
+        if (s === 'interrupted') return 'interrumpida';
+        return s;
+      }
+    } catch (e) {}
+    return 'n/d';
+  }
+
+  function initAudioSessionTelemetry() {
+    try {
+      if (!('audioSession' in navigator) || !navigator.audioSession) return;
+      var sess = navigator.audioSession;
+      if (typeof sess.state !== 'string' || typeof sess.addEventListener !== 'function') return;
+      lastSessionState = sess.state;
+      logEvent('sessionstate', { from: 'init', to: sess.state });   // estado inicial
+      sess.addEventListener('statechange', function () {
+        var to = sess.state;
+        logEvent('sessionstate', { from: lastSessionState, to: to });
+        lastSessionState = to;
+      });
+    } catch (e) { /* telemetría opcional: sin error */ }
+  }
+
+  /* ---------- eventos del elemento <video> (mismos que <audio>) ---------- */
 
   // CRÍTICO: iOS ignora handlers registrados antes de que el elemento fuera
   // "Now Playing": re-registrar en CADA 'playing'.
@@ -817,8 +1184,10 @@
     pendingFakeResume = false;
     logEvent('pause');
     // v2.1: pausa nativa mientras oculto ⇒ última oportunidad de revivir
-    // la sesión DENTRO de la ventana de gracia (solo con el toggle ON).
-    if (document.visibilityState === 'hidden' && fakePauseOn) {
+    // la sesión DENTRO de la ventana de gracia. v4: solo en silencio y
+    // muda — en twitch/nativa la pausa nativa es el comportamiento BAJO
+    // TEST y no se toca nada (solo se observa).
+    if (document.visibilityState === 'hidden' && (pauseMode === 'silencio' || pauseMode === 'muda')) {
       rescueTries = 0;
       if (rescueTimer) clearTimeout(rescueTimer);
       tryRescue();
@@ -836,7 +1205,10 @@
     if (isFinite(dur) && dur > 0 && lastTime > dur * 0.8 && cur < dur * 0.2) {
       // GUARDA v2: el silencio loop-ea cada 6 s; ese "wrap" NO es un wrap
       // real: no cuenta, no cambia de pista, no logea. Solo refresca lastTime.
-      if (current === 'silence') {
+      // GUARDA v4: en pausa muda el elemento VA a wrap-ear la misma pista
+      // (sigue reproduciendo mudo): tampoco cuenta ni avanza la cola — la
+      // pista sigue siendo la misma tras el loop, el estado es coherente.
+      if (current === 'silence' || (userPaused && pausedVia === 'mute')) {
         lastTime = cur;
         return;
       }
@@ -849,7 +1221,8 @@
       return;
     }
     lastTime = cur;
-    if (current !== 'silence') updateSeekUI();
+    // v4: en pausa muda la UI de seek está CONGELADA en savedTime.
+    if (current !== 'silence' && !(userPaused && pausedVia === 'mute')) updateSeekUI();
     // v3: setPositionState throttled a ~1 Hz (nunca en pausa falsa: congelado).
     if (!frozenPosition) {
       var now = Date.now();
@@ -871,6 +1244,12 @@
       try { player.currentTime = pendingRestore; } catch (e) {}
       pendingRestore = 0;
     }
+    if (frozenPosition) {
+      // v4 · pausa muda congelada (p. ej. reasignación de fuente al vuelo):
+      // la barra sigue clavada en savedTime, no en la posición en vivo.
+      freezeSeekUI();
+      return;
+    }
     seekBar.disabled = false;
     updateSeekUI();
   });
@@ -882,9 +1261,11 @@
     if (!hidden && rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
 
     // v2 · RESCATE: "pauso en primer plano y LUEGO bloqueo" — si estamos en
-    // pausa falsa pero el elemento acabó pausado DE VERDAD (player.paused),
-    // activar el silencio ahora para que la sesión siga viva tras bloquear.
-    if (hidden && userPaused && fakePauseOn && player.paused) {
+    // pausa (silencio o muda) pero el elemento acabó pausado DE VERDAD
+    // (player.paused), activar el silencio ahora para que la sesión siga
+    // viva tras bloquear. v4: solo silencio/muda — twitch/nativa quedan
+    // bajo test nativo, sin rescate.
+    if (hidden && userPaused && (pauseMode === 'silencio' || pauseMode === 'muda') && player.paused) {
       enterFakePause('rescue');
       return;
     }
@@ -901,24 +1282,30 @@
 
   /* ---------- controles ---------- */
 
-  // ⏯: pausa falsa en primer plano (toggle ON) / pausa real (control v1),
-  // y reanudación desde cualquiera de las dos. Igual que los botones v2
-  // ▶/⏸, pero fusionados: registerHandlers() dentro del gesto del usuario.
+  // ⏯: según el modo — twitch/nativa: pausa REAL nativa (como el botón de
+  // Twitch); silencio: pausa falsa (v2); muda: pausa muda (v4) — y
+  // reanudación desde cualquiera de ellas. registerHandlers() dentro del
+  // gesto del usuario.
   btnPlayPause.addEventListener('click', function () {
     registerHandlers();   // dentro del gesto del usuario
     if (userPaused) {
-      exitFakePlay('button');   // v2: salir de la pausa falsa
+      // v4: pausedVia dice a cuál pausa se vuelve (mute | silencio).
+      if (pausedVia === 'mute') exitMuteResume('button');
+      else exitFakePlay('button');
       return;
     }
     if (!player.paused) {
-      if (fakePauseOn) {
+      if (pauseMode === 'silencio') {
         enterFakePause('button');   // v2: pausa falsa, el elemento NO se pausa
+      } else if (pauseMode === 'muda') {
+        enterMutePause('button');   // v4: pausa muda, el elemento NO se detiene
       } else {
-        try { player.pause(); } catch (e) {}   // v1: pausa real (grupo de control)
+        // twitch y nativa: pausa REAL nativa (como el botón de Twitch)
+        try { player.pause(); } catch (e) {}
       }
       return;
     }
-    safePlay();   // v2 btnPlay: reanudar una pausa real
+    safePlay();   // reanudar una pausa real
   });
 
   btnNext.addEventListener('click', function () {
@@ -963,13 +1350,49 @@
   });
   seekBar.addEventListener('pointercancel', function () { dragging = false; });
 
-  // v2: cambiar el toggle re-registra (o retira) los handlers ⏸/▶ al vuelo.
-  chkFakePause.addEventListener('change', function () {
-    fakePauseOn = chkFakePause.checked;
-    try { localStorage.setItem(FAKE_KEY, fakePauseOn ? 'on' : 'off'); } catch (e) {}
-    registerHandlers();
-    syncState();
-  });
+  // v4 · selector de modo de pausa: cambiar al vuelo re-registra handlers y
+  // limpia el estado del modo anterior.
+  function updatePauseModeUI() {
+    for (var i = 0; i < segOpts.length; i++) {
+      var on = segOpts[i].getAttribute('data-mode') === pauseMode;
+      segOpts[i].classList.toggle('on', on);
+      segOpts[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  function setPauseMode(mode) {
+    if (mode !== 'twitch' && mode !== 'nativa' && mode !== 'muda' && mode !== 'silencio') return;
+    if (mode !== pauseMode) {
+      var prev = pauseMode;
+      pauseMode = mode;
+      // Limpieza del estado del modo anterior AL VUELO (twitch/nativa no
+      // tienen estado de pausa propio; silencio y muda sí):
+      // silencio→otro: restaurar la pista (sale de la pausa falsa).
+      // muda→otro: desmutear (salir de la pausa muda por el punto exacto).
+      if (userPaused) {
+        if (pausedVia === 'mute') exitMuteResume('button');
+        else if (current === 'silence') exitFakePlay('button');
+      }
+      if (mode === 'twitch' && prev !== 'twitch') {
+        // Transición HACIA twitch: retirar (una sola vez) todo handler de
+        // modos anteriores — una carga fresca en twitch jamás los toca.
+        clearAllActionHandlers();
+      }
+      if (mode !== 'twitch') applyAudioSessionType();   // twitch: nunca
+      registerHandlers();   // twitch: metadata ONLY; resto: según modo
+      try { localStorage.setItem(MODE_KEY, pauseMode); } catch (e) {}
+      syncState();
+    }
+    updatePauseModeUI();
+  }
+
+  for (var mi = 0; mi < segOpts.length; mi++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        setPauseMode(btn.getAttribute('data-mode'));
+      });
+    })(segOpts[mi]);
+  }
 
   document.getElementById('btnWrap').addEventListener('click', function () {
     var d = player.duration;
@@ -989,12 +1412,13 @@
 
   function updateNowPlaying() {
     var sil = (current === 'silence');
+    var mp = (userPaused && pausedVia === 'mute');   // v4: pausa muda, pista real
     var tr = trackOf(sil ? lastMusicTrack : current);
     npArt.src = tr.art;   // en pausa falsa: artwork de la pista pausada
     npTitle.textContent = sil ? '⏸ En pausa' : tr.title;
     npArtist.textContent = tr.artist;
     npAlbum.textContent = tr.album;
-    npCard.classList.toggle('paused', sil);
+    npCard.classList.toggle('paused', sil || mp);
     document.title = sil ? '⏸ En pausa — LockTest' : (tr.title + ' — ' + tr.artist);
   }
 
@@ -1044,7 +1468,10 @@
       current: current, queueIdx: queueIdx, queue: queue.slice(),
       shuffle: shuffleOn, repeat: repeatMode, userPaused: userPaused,
       savedTime: savedTime, silenceViaRescue: silenceViaRescue,
-      fakePauseOn: fakePauseOn, lastMusicTrack: lastMusicTrack
+      pauseMode: pauseMode, pausedVia: pausedVia, muted: player.muted,
+      sourceMode: sourceMode, blobCount: Object.keys(blobMap).length,
+      fakePauseOn: (pauseMode === 'silencio' || pauseMode === 'muda'),
+      lastMusicTrack: lastMusicTrack
     };
   }
 
@@ -1057,7 +1484,12 @@
     state.userPaused = userPaused;
     state.savedTime = savedTime;
     state.silenceViaRescue = silenceViaRescue;
-    state.fakePauseOn = fakePauseOn;
+    state.pauseMode = pauseMode;                     // v4
+    state.pausedVia = pausedVia;                     // v4
+    state.muted = player.muted;                      // v4
+    state.sourceMode = sourceMode;                   // v4 · fuente
+    state.blobCount = Object.keys(blobMap).length;   // v4 · fuente
+    state.fakePauseOn = (pauseMode === 'silencio' || pauseMode === 'muda');
     state.lastMusicTrack = lastMusicTrack;
   }
 
@@ -1088,6 +1520,12 @@
     setText('cResumeOk', String(counters.resumeOkHidden));
     setText('cNativePause', String(counters.nativePauseHidden));
     setText('cRevive', String(counters.reviveOkHidden));
+    setText('cMutePause', counters.mutePauseTotal + ' / ' + counters.mutePauseHidden);
+    setText('cMuteResume', counters.muteResumeTotal + ' / ' + counters.muteResumeHidden);
+    setText('cSession', sessionStateLabel());
+    setText('cSessionDead', String(counters.sessionDeadHidden));
+    var nblobs = Object.keys(blobMap).length;
+    setText('cSource', (sourceMode === 'blob' ? '💾 blob' : '🔗 red') + ' · ' + nblobs + '/5');
     setText('cLast', log.length ? fmtClock(log[log.length - 1].t) : '—');
 
     var v = document.getElementById('verdict');
@@ -1119,11 +1557,29 @@
       pv.textContent = 'Sin datos de pausa aún: bloquea, pulsa ⏸ del lock screen, espera 30 s, pulsa ▶ y mira si el tono vuelve.';
     }
 
+    // v4 · tercer veredicto (independiente): ¿sobrevive la pausa MUDA?
+    var mv = document.getElementById('muteverdict');
+    if (counters.muteResumeHidden > 0) {
+      mv.className = 'verdict w';
+      mv.textContent = 'PAUSA MUDA 🟡 — ⏸ y ▶ llegaron a tus handlers con la app oculta y el elemento NUNCA se detuvo (no hubo play() que iOS pudiera bloquear). ¿Reanudó POR EL SEGUNDO EXACTO y sonó? Sí ⇒ ✅ estrategia completa; No ⇒ mira “sesión inactiva mientras oculto”: si >0, la sesión murió de todos modos.';
+    } else if (counters.nativePauseHidden > 0 && counters.mutePauseHidden === 0) {
+      mv.className = 'verdict b';
+      mv.textContent = 'MUDA NATIVA ❌ — iOS pausó el elemento nativamente antes de que la muda engaged: el handler no intercepta el ⏸.';
+    } else {
+      mv.className = 'verdict none';
+      mv.textContent = 'Sin datos de pausa muda: prueba el protocolo con el modo MUDA activo.';
+    }
+
     var tail = log.slice(-40);
     document.getElementById('rawlog').textContent = tail.length
       ? tail.map(function (e) {
-          return fmtClock(e.t) + '  ' + e.type + (e.track ? ' [' + e.track + ']' : '') +
-            (e.via ? ' via ' + e.via : '') + (e.n ? ' #' + e.n : '') + '  (' + e.visible + ')';
+          var s = fmtClock(e.t) + '  ' + e.type +
+            (e.track ? ' [' + e.track + ']' : '') +
+            (e.via ? ' via ' + e.via : '') + (e.n ? ' #' + e.n : '') +
+            (e.url ? ' ' + e.url : '');
+          if (e.from) s += ' ' + e.from + '→' + e.to;                 // v4 · sessionstate/sourcemode
+          if (typeof e.supported === 'boolean') s += e.supported ? ' ✓' : ' ✗';   // v4 · pbstate
+          return s + '  (' + e.visible + ')';
         }).join('\n')
       : '— sin eventos —';
   }
@@ -1131,14 +1587,19 @@
   /* ---------- arranque ---------- */
 
   loadState();
-  chkFakePause.checked = fakePauseOn;   // refleja el toggle persistido
   player.loop = true;                   // receta: loop SIEMPRE
   seekBar.max = String(TRACKS[queue[queueIdx]].dur);   // provisional; 'loadedmetadata' manda
   renderQueue();
+  applyAudioSessionType();              // v4: gated — nunca en modo twitch
+  initAudioSessionTelemetry();         // v4: 'sessionstate' init + statechange
+  if (sourceMode === 'blob') buildBlobMap(onBlobMapReady);   // v4: precarga offline
+  updatePauseModeUI();                 // v4: marca la opción activa del selector
+  updateSourceUI();                    // v4: idem fuente
   syncState();
   updateControls();
   updateNowPlaying();   // document.title sigue la pista actual
   render();
+  try { localStorage.setItem(MODE_KEY, pauseMode); } catch (e) {}   // v4: fija default/migración
 
   /* ---------- hook de depuración (smoke test en escritorio) ---------- */
 
@@ -1149,6 +1610,14 @@
     seek: applySeek,            // (segundos) — clamped
     enterFakePause: enterFakePause,
     exitFakePlay: exitFakePlay,
+    enterMutePause: enterMutePause,     // v4 · pausa muda
+    exitMuteResume: exitMuteResume,     // v4 · reanudación muda
+    audioSession: function () {         // v4 · estado de la sesión ('n/d' si no existe)
+      return navigator.audioSession ? navigator.audioSession.state : 'n/d';
+    },
+    pauseMode: function () { return pauseMode; },      // v4 · modo activo
+    sourceMode: function () { return sourceMode; },    // v4 · fuente activa
+    element: function () { return player.tagName; },   // v4 · 'VIDEO'
     player: player,
     state: state               // state() snapshot · state.* campos vivos (state.queueIdx)
   };

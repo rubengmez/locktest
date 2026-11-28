@@ -19,6 +19,12 @@ música web: si el JS muere al bloquear, no puedes confiar en saltos de pista
 > kit es ahora además un **reproductor de referencia** completo (cola,
 > shuffle/repeat, seek, scrubber del lock screen) — ver la sección
 > [v3 — Reproductor de referencia](#v3--reproductor-de-referencia).
+>
+> **v4**: el elemento pasa a ser **`<video playsinline>`** y el default es
+> imitar la **receta de twitch.tv** (metadata y NADA más), con escalera de
+> respaldo (⏸ nativa · 🔇 muda · 🤫 silencio), telemetría de la sesión de
+> audio y fuente red/**blob** (offline simulado) — ver
+> [v4 — Modo Twitch](#v4--modo-twitch-por-qué-funciona-y-cómo-lo-imita-el-kit).
 
 ## Qué mide exactamente
 
@@ -45,6 +51,10 @@ Todo queda en `localStorage` y sobrevive a recargas:
   es `{type, t: Date.now(), visible: document.visibilityState}`.
 - `locktest-counters` — contadores totales/ocultos (persistidos aparte del log
   para que no se pierdan aunque el log llegue a su tope).
+- `locktest-pausemode` — (v4) modo de pausa activo: `'twitch' | 'nativa' |
+  'muda' | 'silencio'`, default `'twitch'`; migra la clave v3
+  `locktest-fakepause` (`'on'` ⇒ silencio, `'off'` ⇒ nativa).
+- `locktest-source` — (v4) fuente de audio: `'red' | 'blob'`, default `'red'`.
 
 ## La receta técnica que valida
 
@@ -97,16 +107,18 @@ Extras de `registerHandlers()`: metadata con título según pista
 Repite el test **dos veces** (pestaña y app instalada): iOS puede comportarse
 distinto en cada modo. Anota ambos resultados.
 
-### Controles de la página (v3)
+### Controles de la página (v3/v4)
 
 | Control | Qué hace |
 |---|---|
-| **⏯** (grande) | Con el modo pausa falsa ON: entra/sale de la pausa falsa (silencio activo); con OFF: pausa/reanudación reales (control v1) |
+| **⏯** (grande) | Según el modo de pausa: **twitch/nativa** → pausa/reanudación reales (nativas); **silencio** → entra/sale de la pausa falsa; **muda** → mutea sin detener / seek al punto exacto + unmute |
 | **⏮** | Semántica real: si la pista lleva > 3 s → reinicia; si no → pista anterior de la cola |
 | **⏭** | Siguiente de la cola (wrap al final); con shuffle, aleatoria distinta de la actual |
 | **🔀 / 🔁** | Shuffle (aleatorio ≠ actual) y repeat off/todas/una, con estado visible; el avance por wrap los respeta |
 | **Seek bar** | Arrastrar = seek de verdad; durante el drag no pelea con `timeupdate` (flag `dragging`); tiempos transcurrido/restante |
 | **Cola** | Lista con mini-artwork, título y duración; la actual resaltada; tap = reproducir esa pista |
+| **Selector de modo de pausa** (v4) | 📺 Twitch / ⏸ Nativa / 🔇 Muda / 🤫 Silencio — persistido en `locktest-pausemode`, default `twitch` |
+| **Selector de fuente** (v4) | 🔗 Red / 💾 Blob (offline simulado) — persistido en `locktest-source`, default `red` |
 | **Forzar wrap en 2 s (debug)** | `player.currentTime = duración-2` — para verificar la lógica de wrap en escritorio en segundos, sin esperar la duración real |
 | **Reiniciar datos** | Borra log y contadores de `localStorage` |
 
@@ -322,11 +334,157 @@ Si el scrubber NO aparece o NO mueve la posición, el resto de la receta
 sigue siendo válida: solo `setPositionState` quedaría por revisar (p. ej.
 cadencia del throttle o duración no finita en el primer instante).
 
+## v4 — Modo Twitch: por qué funciona y cómo lo imita el kit
+
+### ¿Por qué twitch.tv funciona?
+
+Porque **no usa `<audio>` + fichero**: Twitch reproduce con un elemento
+**`<video>` + HLS**, que viaja por la ruta nativa de **AVPlayer**. Con esa
+ruta, pausar y reanudar desde el lock screen es comportamiento del SISTEMA,
+no de la página — el widget hace pausa/▶/scrubber nativos y punto.
+
+La historia la documenta el propio WebKit: el bug
+[198277 — "Audio stops playing when standalone web app is no longer in foreground"](https://bugs.webkit.org/show_bug.cgi?id=198277)
+(2019–2022, el histórico "audio en PWAs muere en background") se cerró como
+duplicado de
+[232909 — "[iOS] Adopt -[AVAudioSession setAuditTokensForProcessAssertion:]"](https://bugs.webkit.org/show_bug.cgi?id=232909)
+(fix en [r273069/r285584](https://commits.webkit.org/r285584), **incluido en
+iOS 15.4**). Un usuario lo confirmó en el propio bug: *"I can even pause/stop
+and then resume the playback from the lockscreen controls when the web app is
+in the background"*. Es decir: **la pausa nativa + ▶ desde el lock screen en
+PWAs instaladas FUNCIONA desde 15.4** — y el usuario del iPhone objetivo
+reporta fallo exactamente en eso. Así que o su iOS lo ha regresado, o
+NUESTRO código interfiere (sospechosos: `navigator.audioSession.type` al
+cargar, o combinaciones de handlers). La v4 cambia de ruta: **elemento
+`<video playsinline>`** y un modo que replica la receta de Twitch.
+
+### La receta twitch del kit (modo default 📺)
+
+- **`<video playsinline loop>`** — los WAV solo-audio se reproducen
+  perfectamente en `<video>` (no hay pista de vídeo, y `playsinline` evita
+  el fullscreen/inline de iOS). Mismos eventos y propiedades que `<audio>`.
+- **MediaSession SOLO metadata**: título/artista/álbum/artwork por pista
+  (como el lock screen de Twitch muestra el título y la carátula del
+  directo). NADA MÁS.
+- **CERO `setActionHandler`** — ni nexttrack/previoustrack/seekto, ni los
+  null de seek±. Una carga fresca en twitch **jamás** toca handlers.
+- **CERO `navigator.audioSession.type`** (el assignment del arranque queda
+  gated: solo en modos ≠ twitch).
+- **CERO `setPositionState`** — para un elemento VIDEO, iOS muestra el
+  scrubber nativo por su cuenta.
+- **La detección de wrap sigue viva** (`timeupdate`, page-side): el avance
+  automático de cola funciona igual — e invisible para iOS.
+- Pausa/reanudación/scrubber/⏭⏮ **100% nativos**. El objetivo: que el lock
+  screen se comporte exactamente como el de Twitch — pausas, esperas, le das
+  al play y vuelve.
+
+### Protocolo (lo que el usuario pregunta)
+
+| Paso | Acción | Qué mirar |
+|---|---|---|
+| **1 · EL TEST** | Modo 📺 **TWITCH** en una **pestaña de Safari** (como se abre Twitch): ▶ → bloquea → ⏸ del widget → espera **60 s** → ▶ → ¿vuelve el tono? → scrubber nativo (⏭/⏮ no aparecen: vídeo puro) | Es la experiencia Twitch, o no lo es |
+| **2** | Mismo modo TWITCH en la **PWA instalada** | ¿se mantiene? |
+| **3** | Activa **Fuente: 💾 blob** y repite twitch (pestaña y PWA) | El modo offline simulado debe comportarse igual que la red |
+| **4 · solo si 1–3 fallan** | La **escalera de respaldo**: ⏸ Nativa → 🔇 Muda → 🤫 Silencio (2º plano + bloqueo) | Compara qué rompe y qué aguanta |
+
+> Si DESLIZAS la app para cerrarla en el app switcher, TODO muere (igual que
+> las apps nativas) — no es un fallo.
+
+### La escalera de respaldo (aislamiento)
+
+| Modo | ⏸ hace | ▶ hace | Papel |
+|---|---|---|---|
+| **📺 Twitch** (default) | nada nuestro: 100% nativo (metadata only) | nativo | la ruta de twitch.tv, a validar |
+| **⏸ Nativa** | nada: iOS pausa el elemento de verdad | `play()` (iOS puede bloquearlo) | v1 + instrumentación v3 (metadata, ⏭⏮/seekto, scrubber): aísla qué parte de NUESTRO código interfiere |
+| **🔇 Muda** | `muted=true`, el elemento NUNCA se detiene | seek a `savedTime` + unmute (sin `play()`) | hipótesis v4: la sesión no puede morir si algo sigue reproduciendo (mudo) |
+| **🤫 Silencio** | swap a `silence.wav` en loop + rescate v2.1 | vuelta a la pista en `savedTime` | maquinaria v2–v3 intacta — el usuario reporta que falla en 2º plano+bloqueado |
+
+Tabla de decisión:
+
+| Resultado | Lectura | Camino |
+|---|---|---|
+| Twitch funciona en pestaña (y PWA) | Nuestro código anterior estaba interfiriendo — la solución era BORRAR, no añadir | quedarnos 100% nativos estilo Twitch |
+| Twitch funciona en pestaña pero falla en PWA | tu iOS regresionó para PWAs (el bug 198277 reabierto) | decidir: pestaña-nativa o PWA + muda/silencio |
+| Twitch falla en ambos | regresión total de la ruta nativa | la **muda** es el camino |
+
+### Siguiente escalón si hace falta: HLS
+
+Si el modo twitch con WAV no reproduce el comportamiento, el siguiente
+ingrediente es **HLS (m3u8)** — exactamente lo que Twitch sirve y la forma
+en que AVPlayer consume el directo. El backend real de la app lo servirá
+igualmente; el kit lo deja anotado como siguiente paso, no como pieza de
+esta versión.
+
+### Fuente: 🔗 red / 💾 blob (offline simulado)
+
+Tercer eje del kit: un selector persistido en
+`localStorage['locktest-source']` (`'red' | 'blob'`, default `'red'`).
+
+- En modo **blob**, al arrancar el kit precarga los 5 WAV (tonos + silencio)
+  con `fetch()` → `Response.blob()` → un objectURL por fichero, y guarda el
+  mapa `{'tone-a.wav': 'blob:…', …}`.
+- **TODA asignación de `player.src` pasa por una única función `setSrc`**
+  (usada por el wrap, ⏭/⏮, la pausa falsa y el rescate): en modo blob
+  asigna el objectURL; si el mapa aún no está listo, cae a la URL de red y
+  lo logea (`blobmiss`). Cambiar red→blob al vuelo reconstruye el mapa y
+  re-asigna el src actual **con seek a la posición actual** (evento
+  `sourcemode`).
+- **Propósito**: simula EXACTAMENTE el modo offline de la app real (pistas
+  en Cache API → blob URLs). Las dos incógnitas que valida en iPhone:
+  (1) pausa nativa + ▶ con blob como fuente en modo twitch, (2) swaps de
+  blob con el móvil bloqueado. El panel muestra la fila "fuente actual"
+  (red/blob + nº de blobs cacheados).
+
+### Telemetría de sesión (todos los modos) — el microscopio
+
+La [Audio Session API](https://developer.mozilla.org/docs/Web/API/Audio_Session_API)
+(`navigator.audioSession`, Safari 17+) formaliza el modelo que el kit medía
+a ciegas: la sesión está **`active`** SOLO mientras algo produce audio y
+pasa a **`inactive`** cuando TODO se detiene. El kit la instrumenta en
+todos los modos (el listener **solo observa**, no toca la sesión):
+
+- Al arrancar: `sessionstate init→<estado>` en el log.
+- Cada `statechange`: `sessionstate <anterior>→<nuevo>`.
+- **`active`** — algo suena: sesión viva. **`inactive`** — sesión muerta:
+  cada transición a `inactive` con la página oculta incrementa
+  **`sessionDeadHidden`** ("sesión inactiva mientras oculto") — la firma de
+  la muerte en el escenario que falla. **`interrupted`** — una llamada,
+  Siri u otra app se llevó el audio.
+- Feature-detect: donde no exista la API (p. ej. Chromium) la fila del
+  panel muestra **`n/d`** y no hay log de sesión — sin error alguno.
+
+### Veredicto del modo muda (tercer bloque, independiente)
+
+| Señal | Veredicto | Qué significa |
+|---|---|---|
+| `muteResumeHidden > 0` | **PAUSA MUDA 🟡** | ⏸ y ▶ llegaron a tus handlers con la app oculta y el elemento NUNCA se detuvo (no hubo `play()` que iOS pudiera bloquear). ¿Reanudó POR EL SEGUNDO EXACTO y sonó? Sí ⇒ ✅ estrategia completa; No ⇒ mira "sesión inactiva mientras oculto": si > 0, la sesión murió de todos modos |
+| `nativePauseHidden > 0` y `mutePauseHidden === 0` | **MUDA NATIVA ❌** | iOS pausó el elemento nativamente antes de que la muda engaged: el handler no intercepta el ⏸ |
+| Ninguna | Sin datos | Prueba el protocolo con el modo MUDA activo |
+
+Contadores nuevos (persistidos igual en `locktest-counters`):
+`mutePauseTotal/mutePauseHidden`, `muteResumeTotal/muteResumeHidden` y
+`sessionDeadHidden`. Eventos nuevos en el log: `mutepause`/`muteresume`
+(con `via: handler | button`), `pbstate` (una vez: soporte de
+`mediaSession.playbackState`), `sessionstate` (inicial + transiciones),
+`sourcemode` (cambio de fuente) y `blobready`/`blobmiss`/`blobfail` (ciclo
+de vida de los objectURLs).
+
+Selector de modo persistido en `localStorage['locktest-pausemode']`
+(`'twitch' | 'nativa' | 'muda' | 'silencio'`, default `'twitch'`). La clave
+v3 `locktest-fakepause` migra sola: `'on'` ⇒ silencio, `'off'` ⇒ nativa.
+Cambiar de modo al vuelo re-registra los handlers y limpia el estado del
+modo anterior (silencio→otro restaura la pista; muda→otro desmutea y
+vuelve al punto exacto).
+
+El hook de depuración crece: `window.__locktest` añade `enterMutePause`,
+`exitMuteResume`, `audioSession()` (estado de la sesión o `'n/d'`),
+`pauseMode()`, `sourceMode()` y `element()` (`'VIDEO'`).
+
 ## Ficheros del kit
 
 | Fichero | Descripción |
 |---|---|
-| `index.html` | Todo el kit: reproductor v3 + UI en español + JS inline (sin dependencias) |
+| `index.html` | Todo el kit: reproductor v4 (elemento `<video playsinline>`, 4 modos de pausa, fuente red/blob) + UI en español + JS inline (sin dependencias) |
 | `manifest.webmanifest` | PWA: standalone, iconos 192/512 |
 | `icon-192.png`, `icon-512.png` | Icono de la app — generados por `icons.js` (PNG válido desde cero) |
 | `icon-a.png` … `icon-d.png` | Artwork por pista (v3): círculo+waveform en naranja #FF7A1A, verde #30D358, azul #0A84FF y rojo #FF453A, 192×192 — generados por `icons.js` |
@@ -351,6 +509,12 @@ Para regenerar los assets: `node gen-tone.js && node icons.js`.
   `previoustrack`, `seekto`, `play`, `pause`, `ended`,
   `visibilitychange` (como `hidden`/`visible`), y desde v2/v2.1:
   `pausehandler`, `playhandler`, `fakepause`/`fakeplay` (con `via`:
-  handler | button | rescue | auto) y `rescueattempt` (con `n`).
+  handler | button | rescue | auto) y `rescueattempt` (con `n`). Desde la
+  v4: `mutepause`/`muteresume` (con `via`), `pbstate` (una vez),
+  `sessionstate` (con `from→to`), `sourcemode` (con `from→to`) y
+  `blobready`/`blobmiss`/`blobfail` (con `url`).
+- **v4 · elemento**: el reproductor usa `<video id="player" playsinline
+  webkit-playsinline loop preload="auto">` — mismos eventos/propiedades
+  que el `<audio>` de las secciones v1–v3 (que describen el histórico).
 - `ended` no debería dispararse nunca (loop activo); si aparece en el log es
   señal de que algo rompió la sesión de audio.
