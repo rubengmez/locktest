@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LockTest">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>LockTest — ¿Sigue el JS vivo con el móvil bloqueado?</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #101010;
+    color: #EDEDED;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.5;
+    padding: 18px 16px calc(32px + env(safe-area-inset-bottom));
+    padding-top: calc(18px + env(safe-area-inset-top));
+    max-width: 680px;
+    margin: 0 auto;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; }
+  .sub { color: #A0A0A0; font-size: 16px; margin: 0 0 20px; }
+  h2 { font-size: 20px; margin: 28px 0 10px; color: #FF9A47; }
+  ol { padding-left: 24px; margin: 0; }
+  li { margin: 12px 0; }
+  button {
+    display: block;
+    width: 100%;
+    margin: 12px 0;
+    padding: 18px 20px;
+    font-size: 21px;
+    font-weight: 700;
+    border: 0;
+    border-radius: 14px;
+    background: #FF7A1A;
+    color: #141414;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active { transform: scale(0.98); }
+  button.sec { background: #2A2A2E; color: #EDEDED; }
+  #results {
+    background: #1A1A1D;
+    border: 1px solid #333;
+    border-radius: 14px;
+    padding: 6px 14px;
+  }
+  #results table { width: 100%; border-collapse: collapse; font-size: 17px; }
+  #results td { padding: 9px 2px; border-bottom: 1px solid #2A2A2A; }
+  #results tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big { font-size: 19px; color: #FF9A47; }
+  #verdict {
+    margin: 12px 0;
+    padding: 14px 12px;
+    border-radius: 12px;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.45;
+  }
+  #verdict.none { background: #232326; border: 1px solid #3A3A3E; color: #CFCFCF; }
+  #verdict.a { background: rgba(48, 209, 88, .12); border: 1px solid #30D358; color: #49E07C; }
+  #verdict.b { background: rgba(255, 69, 58, .12); border: 1px solid #FF453A; color: #FF6961; }
+  details { margin-top: 26px; }
+  summary { font-size: 19px; font-weight: 700; color: #FF9A47; cursor: pointer; padding: 8px 0; }
+  #rawlog {
+    background: #1A1A1D;
+    border: 1px solid #333;
+    border-radius: 12px;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: #B8B8B8;
+    min-height: 20px;
+  }
+  footer { color: #777; font-size: 14px; margin-top: 28px; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>🔒 LockTest</h1>
+<p class="sub">¿Sigue ejecutándose el JavaScript con el iPhone <strong>bloqueado</strong> mientras suena un &lt;audio&gt;? — pestaña de Safari vs app instalada</p>
+
+<audio id="player" preload="auto" src="tone-a.wav" loop></audio>
+
+<h2>1 · Instrucciones</h2>
+<ol>
+  <li>Pulsa <strong>▶</strong> y deja sonar 2 segundos.</li>
+  <li>Bloquea el iPhone (pantalla negra) y espera <strong>60–90&nbsp;s</strong>. SIN desbloquear: mira la pantalla de bloqueo y pulsa <strong>⏭</strong> y <strong>⏮</strong> del widget.</li>
+  <li>Desbloquea y mira <strong>"wraps mientras oculto"</strong> y <strong>"nexttrack mientras oculto"</strong>.</li>
+  <li><strong>PISTA VISUAL:</strong> si estando bloqueado el título del lock screen alterna entre "Pista A" y "Pista B", estás en <strong>Mundo A</strong> sin necesidad de desbloquear.</li>
+  <li>Repite TODO dos veces: en una <strong>pestaña normal de Safari</strong> Y en la <strong>app instalada</strong> (Compartir → "Añadir a pantalla de inicio"). Anota ambos resultados.</li>
+</ol>
+
+<h2>2 · Controles</h2>
+<button id="btnPlay">▶ Reproducir</button>
+<button id="btnPause" class="sec">⏸ Pausar</button>
+<button id="btnWrap" class="sec">Forzar wrap en 2 s (debug)</button>
+<button id="btnReset" class="sec">Reiniciar datos</button>
+
+<h2>3 · Resultados</h2>
+<div id="results">
+  <table>
+    <tbody>
+      <tr><td>Wraps total</td><td class="num big" id="cWraps">0</td></tr>
+      <tr><td>Wraps mientras oculto 🔒</td><td class="num big" id="cWrapsH">0</td></tr>
+      <tr><td>Srcswaps mientras oculto</td><td class="num" id="cSwapsH">0</td></tr>
+      <tr><td>⏭ nexttrack pulsado (total / oculto)</td><td class="num" id="cNext">0 / 0</td></tr>
+      <tr><td>⏮ previoustrack (total / oculto)</td><td class="num" id="cPrev">0 / 0</td></tr>
+      <tr><td>Último evento</td><td class="num" id="cLast">—</td></tr>
+    </tbody>
+  </table>
+  <div id="verdict" class="none">Sin datos aún: pulsa Reproducir, bloquea el iPhone y espera 60–90 s.</div>
+</div>
+
+<details>
+  <summary>Log en bruto (últimos 40 eventos)</summary>
+  <pre id="rawlog">— sin eventos —</pre>
+</details>
+
+<footer>LockTest · kit de diagnóstico autocontenido · sin dependencias · paths relativos</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var LOG_KEY = 'locktest-log';
+  var CNT_KEY = 'locktest-counters';
+  var LOG_CAP = 500;
+
+  var player = document.getElementById('player');
+  var current = 'a';   // pista actual: 'a' = 440 Hz, 'b' = 660 Hz
+  var lastTime = 0;    // último currentTime visto en 'timeupdate'
+  var log = [];
+
+  function freshCounters() {
+    return {
+      totalWraps: 0, wrapsHidden: 0, swapsHidden: 0,
+      nextTotal: 0, nextHidden: 0, prevTotal: 0, prevHidden: 0,
+      hiddenEntries: 0, hiddenWithAudio: 0
+    };
+  }
+  var counters = freshCounters();
+
+  /* ---------- persistencia (localStorage, tolerante a fallos) ---------- */
+
+  function loadState() {
+    try {
+      var rawLog = localStorage.getItem(LOG_KEY);
+      if (rawLog) {
+        var arr = JSON.parse(rawLog);
+        if (Array.isArray(arr)) log = arr;
+      }
+    } catch (e) { log = []; }
+    try {
+      var rawCnt = localStorage.getItem(CNT_KEY);
+      if (rawCnt) {
+        var o = JSON.parse(rawCnt);
+        if (o && typeof o === 'object') {
+          for (var k in counters) if (typeof o[k] === 'number') counters[k] = o[k];
+        }
+      }
+    } catch (e) { /* contadores a cero */ }
+  }
+
+  function saveState() {
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) {}
+    try { localStorage.setItem(CNT_KEY, JSON.stringify(counters)); } catch (e) {}
+  }
+
+  /* ---------- registro de eventos ---------- */
+
+  function logEvent(type, extra) {
+    var entry = { type: type, t: Date.now(), visible: document.visibilityState };
+    if (extra) { for (var k in extra) entry[k] = extra[k]; }
+    log.push(entry);
+    if (log.length > LOG_CAP) log = log.slice(log.length - LOG_CAP);
+
+    var hidden = entry.visible === 'hidden';
+    if (hidden) counters.hiddenEntries++;
+    // "Bloqueo con audio sonando": el único momento que produce un veredicto.
+    // Bloquear en pausa o sin haber reproducido NO cuenta como dato.
+    if (hidden && entry.type === 'hidden' && entry.ap) counters.hiddenWithAudio++;
+    if (type === 'wrap') { counters.totalWraps++; if (hidden) counters.wrapsHidden++; }
+    if (type === 'srcswap' && hidden) counters.swapsHidden++;
+    if (type === 'nexttrack') { counters.nextTotal++; if (hidden) counters.nextHidden++; }
+    if (type === 'previoustrack') { counters.prevTotal++; if (hidden) counters.prevHidden++; }
+
+    saveState();
+    render();
+  }
+
+  /* ---------- cambio de pista (mismo camino para el wrap y para ⏭/⏮) ---------- */
+
+  function safePlay() {
+    try {
+      var p = player.play();
+      if (p && typeof p.then === 'function') p.catch(function () {});
+    } catch (e) {}
+  }
+
+  function switchTrack() {
+    current = (current === 'a') ? 'b' : 'a';
+    player.src = (current === 'a') ? 'tone-a.wav' : 'tone-b.wav';
+    player.loop = true;   // loop persiste tras el swap, lo reafirmamos
+    lastTime = 0;
+    safePlay();
+    registerHandlers();  // re-registro de MediaSession tras el swap
+    logEvent('srcswap');
+  }
+
+  /* ---------- MediaSession ---------- */
+
+  function registerHandlers() {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
+    var ms = navigator.mediaSession;
+
+    try {
+      ms.metadata = new MediaMetadata({
+        title: (current === 'a') ? 'Pista A — 440 Hz' : 'Pista B — 660 Hz',
+        artist: 'Lock Test',
+        artwork: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }]
+      });
+    } catch (e) {}
+
+    try {
+      ms.setActionHandler('nexttrack', function () {
+        logEvent('nexttrack');
+        switchTrack();
+      });
+    } catch (e) {}
+
+    try {
+      ms.setActionHandler('previoustrack', function () {
+        logEvent('previoustrack');
+        switchTrack();
+      });
+    } catch (e) {}
+
+    try {
+      ms.setActionHandler('seekto', function (details) {
+        logEvent('seekto');
+        try {
+          if (details && typeof details.seekTime === 'number' && isFinite(details.seekTime)) {
+            player.currentTime = details.seekTime;
+            lastTime = player.currentTime;
+          }
+        } catch (e2) {}
+      });
+    } catch (e) {}
+
+    // CRÍTICO: desactivar seek±10s EXPLÍCITAMENTE (con try/catch): es lo que
+    // evita que iOS muestre botones de ±10 s en el lock screen en vez de ⏮⏭.
+    try { ms.setActionHandler('seekbackward', null); } catch (e) {}
+    try { ms.setActionHandler('seekforward', null); } catch (e) {}
+  }
+
+  /* ---------- audioSession (Safari 17+): silencioso si no existe ---------- */
+
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) {}
+
+  /* ---------- eventos del elemento <audio> ---------- */
+
+  // CRÍTICO: iOS ignora handlers registrados antes de que el elemento fuera
+  // "Now Playing": re-registrar en CADA 'playing'.
+  player.addEventListener('playing', function () {
+    registerHandlers();
+  });
+
+  player.addEventListener('play', function () { logEvent('play'); });
+  player.addEventListener('pause', function () { logEvent('pause'); });
+  player.addEventListener('ended', function () { logEvent('ended'); });
+
+  // Detección de wrap (corazón del test): el loop saltó de ~20 s a 0:00.
+  player.addEventListener('timeupdate', function () {
+    var dur = player.duration;
+    var cur = player.currentTime;
+    if (isFinite(dur) && dur > 0 && lastTime > dur * 0.8 && cur < dur * 0.2) {
+      logEvent('wrap', { track: current });
+      switchTrack();   // emula "siguiente pista"
+      return;
+    }
+    lastTime = cur;
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    var hidden = document.visibilityState === 'hidden';
+    logEvent(hidden ? 'hidden' : 'visible', hidden ? { ap: !player.paused && !player.ended } : null);
+  });
+
+  /* ---------- controles ---------- */
+
+  document.getElementById('btnPlay').addEventListener('click', function () {
+    registerHandlers();   // dentro del gesto del usuario
+    safePlay();
+  });
+
+  document.getElementById('btnPause').addEventListener('click', function () {
+    try { player.pause(); } catch (e) {}
+  });
+
+  document.getElementById('btnWrap').addEventListener('click', function () {
+    var d = player.duration;
+    var target = (isFinite(d) && d > 2) ? (d - 2) : 18; // 20 s - 2 s
+    try { player.currentTime = target; } catch (e) {}
+  });
+
+  document.getElementById('btnReset').addEventListener('click', function () {
+    log = [];
+    counters = freshCounters();
+    try { localStorage.removeItem(LOG_KEY); } catch (e) {}
+    try { localStorage.removeItem(CNT_KEY); } catch (e) {}
+    render();
+  });
+
+  /* ---------- panel de resultados ---------- */
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtClock(t) {
+    var d = new Date(t);
+    return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  }
+  function setText(id, txt) { document.getElementById(id).textContent = txt; }
+
+  function render() {
+    setText('cWraps', String(counters.totalWraps));
+    setText('cWrapsH', String(counters.wrapsHidden));
+    setText('cSwapsH', String(counters.swapsHidden));
+    setText('cNext', counters.nextTotal + ' / ' + counters.nextHidden);
+    setText('cPrev', counters.prevTotal + ' / ' + counters.prevHidden);
+    setText('cLast', log.length ? fmtClock(log[log.length - 1].t) : '—');
+
+    var v = document.getElementById('verdict');
+    if (counters.wrapsHidden > 0 || counters.nextHidden > 0) {
+      v.className = 'a';
+      v.textContent = 'MUNDO A ✅ — el JS sigue vivo con el móvil bloqueado: el botón ⏭ del lock screen FUNCIONA. Tu app puede saltar pista bloqueada.';
+    } else if (counters.hiddenWithAudio === 0) {
+      v.className = 'none';
+      v.textContent = 'Sin datos aún: pulsa Reproducir, bloquea el iPhone CON el audio sonando y espera 60–90 s.';
+    } else {
+      v.className = 'b';
+      v.textContent = 'MUNDO B ❌ — el JS se congela al bloquear: se necesitarán packs continuos. (Veredicto válido porque el audio seguía sonando al bloquear.)';
+    }
+
+    var tail = log.slice(-40);
+    document.getElementById('rawlog').textContent = tail.length
+      ? tail.map(function (e) {
+          return fmtClock(e.t) + '  ' + e.type + (e.track ? ' [' + e.track + ']' : '') + '  (' + e.visible + ')';
+        }).join('\n')
+      : '— sin eventos —';
+  }
+
+  /* ---------- arranque ---------- */
+
+  loadState();
+  render();
+})();
+</script>
+</body>
+</html>
