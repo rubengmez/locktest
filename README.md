@@ -131,6 +131,33 @@ el pin. Fix doble, estándar del MediaSession spec:
 El resume mantiene el seek exacto a `savedTime`; la barra ya no miente
 mientras tanto.
 
+### v10 — Ghost timeline: el reloj espejado ES la canción
+
+Medido en iPhone (iOS 27.0.1): tras v9, la barra durante el hold "a veces
+se va a 0, a veces al segundo 2" — **la línea temporal del WAV de 2 s**.
+Causa raíz documentada: WebKit **espeja el Now Playing desde el reloj del
+elemento** (bug 237196 → r293488: el propio WebKit *simula* los
+`setPositionState` desde el elemento) — cualquier pin manual es pisado
+por el reloj real de lo que está sonando.
+
+Fix: que lo que suena **lleve la línea temporal de la canción**:
+
+1. **Ghost WAV a la duración de la PISTA** (cache por duración, generado
+   en memoria — cero red).
+2. **Seek del ghost a `savedTime`** tras `loadedmetadata` (vía
+   `pendingRestore`): el reloj del elemento YA coincide con tu segundo.
+3. **Rate mínimo aceptado** (escalera 0,0625→0,125→0,25→1 sondada en un
+   elemento desechable — el spec HTML solo garantiza [0,25–4] y Chromium
+   lanza `NotSupportedError` a 0,02, medido en smoke) **+ re-seek
+   periódico**: el reloj del ghost vuelve a `savedTime` cada 2 s; la
+   deriva entre re-seeks es imperceptible (≤0,5 s en el peor peldaño).
+4. En resume/cambio de pista/pausa dura: `playbackRate = 1`.
+5. El `seekto` del lock screen durante el hold mueve también el reloj del
+   ghost (el scrubber espejado sigue al dedo).
+
+Nota para la app real: el ghost se cachea por duración (una canción de
+4 min ≈ 3,8 MB de Blob silencioso; despreciable, y reutilizable).
+
 ## Validado en el iPhone
 
 | Comportamiento | iPhone |

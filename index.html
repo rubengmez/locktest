@@ -151,7 +151,7 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub"><strong>v9 · scrubber congelado</strong> — el reproductor de referencia: <code>&lt;audio&gt;</code> + avance por wrap + ⏭⏮ y scrubber en el lock screen + pausa silenciosa con <strong>barra clavada en tu segundo</strong> (pin rate 0 + re-afirmación periódica). Una única vía de ejecución.</p>
+<p class="sub"><strong>v10 · ghost timeline</strong> — el reproductor de referencia: <code>&lt;audio&gt;</code> + avance por wrap + ⏭⏮ del lock screen + pausa silenciosa cuyo <strong>reloj espejado es la canción en tu segundo</strong> (WAV a duración de pista + seek + rate 0,02). Una única vía de ejecución.</p>
 
 <!-- RECETA #1: el elemento es <audio preload="auto" loop> DIRECTO en el
      HTML — iOS dibuja controles de MÚSICA (⏮⏭) según el tipo de elemento.
@@ -181,7 +181,7 @@
 
 <p class="note">Reproduce, bloquea y salta desde el widget. <strong>⏸ (app o widget) = pausa silenciosa: la botonera SIGUE viva</strong> y el ▶ reanuda <strong>por el segundo exacto, al instante</strong>. Tras 5 minutos de pausa se hace pausa dura para batería: desbloquea y pulsa ▶ para continuar por tu segundo.</p>
 
-<footer>LockTest <strong>v9 · scrubber congelado</strong> — reproductor de referencia · sin dependencias · paths relativos · patrón ajaxsys/pwa-audio-player (MIT) + pin rate-0</footer>
+<footer>LockTest <strong>v10 · ghost timeline</strong> — reproductor de referencia · sin dependencias · paths relativos · patrón ajaxsys (MIT) + ghost-track + pin rate-0</footer>
 
 <script>
 (function () {
@@ -302,14 +302,41 @@
   // objectURL cacheado UNA sola vez al primer uso: el swap silencioso
   // NUNCA toca la red — un fetch asíncrono en el momento del ⏸ invalida el
   // contexto de gesto → stall → sesión muerta (la causa raíz de las v2/v3).
-  var cachedSilentWavUrl = '';
+  var silentWavCache = {};   // v10 · cache por duración
+  // v10 · GHOST TRACK: WAV silencioso A LA DURACIÓN DE LA PISTA PAUSADA.
+  // El lock screen espeja el RELOJ DEL ELEMENTO (WebKit deriva/simula el
+  // Now Playing desde el elemento — bug 237196, r293488): con el WAV de
+  // 2 s la barra se iba a 0–2. Con el ghost a duración de pista + seek a
+  // savedTime, el reloj espejado ES la canción en tu segundo.
+  // v10b · RATE: el spec HTML garantiza solo [0,25–4] (Chromium LANZA
+  // NotSupportedError a 0,02 — medido en smoke). Escalera con el mínimo
+  // rate aceptado; el congelado fino lo hace el re-seek periódico del
+  // scheduleHoldPin (el reloj vuelve a savedTime cada 2 s).
+  var cachedGhostRate = null;
 
-  function silentWavUrl() {
-    if (cachedSilentWavUrl) return cachedSilentWavUrl;
+  function ghostRate() {
+    if (cachedGhostRate !== null) return cachedGhostRate;
+    var probe = document.createElement('audio');   // sonda desechable
+    var ladder = [0.0625, 0.125, 0.25, 1];
+    for (var i = 0; i < ladder.length; i++) {
+      try {
+        probe.playbackRate = ladder[i];
+        cachedGhostRate = ladder[i];
+        return cachedGhostRate;
+      } catch (e) { /* siguiente peldaño */ }
+    }
+    cachedGhostRate = 1;
+    return 1;
+  }
+
+  function silentWavUrl(durationSec) {
+    var dur = (typeof durationSec === 'number' && isFinite(durationSec) && durationSec > 0)
+      ? durationSec : 2;
+    var key = String(Math.round(dur * 10) / 10);
+    if (silentWavCache[key]) return silentWavCache[key];
     try {
       var sampleRate = 8000;
-      var durationSec = 2;
-      var numSamples = sampleRate * durationSec;   // 16000 muestras × 2 bytes
+      var numSamples = Math.round(sampleRate * dur);   // × 2 bytes por muestra
       var buffer = new ArrayBuffer(44 + numSamples * 2);
       var view = new DataView(buffer);
       var writeString = function (offset, str) {
@@ -332,8 +359,8 @@
       writeString(36, 'data');
       view.setUint32(40, numSamples * 2, true);
       var blob = new Blob([buffer], { type: 'audio/wav' });
-      cachedSilentWavUrl = URL.createObjectURL(blob);
-      return cachedSilentWavUrl;
+      silentWavCache[key] = URL.createObjectURL(blob);
+      return silentWavCache[key];
     } catch (e) {
       console.error('[LockTest:silentWav] fallo al construir el WAV en memoria:', e);
       return '';
@@ -364,6 +391,7 @@
     hardPaused = false;         // cualquier cambio de pista es un resume
     clearHardPauseTimer();
     clearHoldPinTimer();       // v9: el re-pin del scrubber muere con el swap
+    player.playbackRate = 1;   // v10: por si veníamos de un ghost a 0,02
     if (rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
     queueIdx = pos;
     current = TRACKS[queue[pos]].id;
@@ -467,19 +495,16 @@
       enterSilenceRescue();
       return;
     }
-    var silentUrl = silentWavUrl();
-    if (!silentUrl) {   // sin Blob/objectURL (browser roto): pausa REAL de emergencia
-      savedTime = player.currentTime || 0;
-      lastTrackDuration = player.duration;
-      lastMusicTrack = current;
-      lastMusicQueueIdx = queueIdx;
-      hardPauseNow('no-silent-wav');
-      return;
-    }
     savedTime = player.currentTime || 0;
     lastTrackDuration = player.duration;   // duración de la PISTA (para congelar)
     lastMusicTrack = current;              // resumeFromSilence vuelve AQUÍ
     lastMusicQueueIdx = queueIdx;
+    // v10 · GHOST: WAV a la DURACIÓN DE LA PISTA (sin Blob: pausa real de emergencia)
+    var silentUrl = silentWavUrl(lastTrackDuration);
+    if (!silentUrl) {
+      hardPauseNow('no-silent-wav');
+      return;
+    }
     userPaused = true;
     pausedVia = 'silence';
     pendingRestore = 0;
@@ -488,10 +513,12 @@
     frozenPosition = true;     // setPositionState se fija UNA vez y se congela
     // Swap SIN pausa: el elemento SIGUE SONANDO — el WAV es silencioso pero
     // AUDIBLE para el pipeline (la diferencia crítica con la muda v7).
-    setSrc(silentUrl);         // objectURL en memoria — CERO red
-    player.loop = true;        // el WAV de 2 s loop-ea mientras dura el hold
+    setSrc(silentUrl);         // ghost en memoria — CERO red
+    pendingRestore = savedTime;   // v10: el GHOST se seek-a a tu segundo tras metadata
+    player.loop = true;        // respaldo (al rate 0,02 el loop casi nunca llega)
     swappingSrc = true;
     safePlay();
+    player.playbackRate = ghostRate();   // v10b: mínimo rate aceptado (escalera)
     registerHandlers();        // metadata RETENIDA de la pista pausada
     pushPosition(lastTrackDuration, savedTime, 0);   // Triple-Lock: pin con rate 0 (reloj PARADO)
     freezeSeekUI();
@@ -527,6 +554,12 @@
     holdPinTimer = setInterval(function () {
       if (userPaused && pausedVia === 'silence'
           && isFinite(lastTrackDuration) && lastTrackDuration > 0) {
+        // v10b · re-seek del ghost: el reloj ESPEJADO vuelve a savedTime
+        // cada 2 s (con el rate mínimo de la escalera, la deriva entre
+        // re-seeks es imperceptible — y con rate 1 queda un vaivén ≤2 s).
+        if (current === 'silence') {
+          try { player.currentTime = savedTime; } catch (e) {}
+        }
         pushPosition(lastTrackDuration, savedTime, 0);
       }
     }, 2000);
@@ -560,6 +593,7 @@
     try { player.pause(); } catch (e) {}   // LA pausa REAL (batería)
     setPlaybackState('paused');
     clearHoldPinTimer();
+    player.playbackRate = 1;    // v10: el elemento pausado queda a velocidad normal
     pushPosition(lastTrackDuration, savedTime, 0);   // re-pin (best effort, reloj parado)
     freezeSeekUI();
     syncState();
@@ -592,8 +626,11 @@
       current = 'silence';
       lastTime = 0;
       frozenPosition = true;       // el scrubber se congela YA (fijación única abajo)
-      var silentUrl = silentWavUrl();
-      if (silentUrl) setSrc(silentUrl);   // objectURL en memoria — CERO red (v8)
+      var ghostUrl = silentWavUrl(lastTrackDuration);   // v10: ghost a duración de pista
+      if (ghostUrl) {
+        setSrc(ghostUrl);          // objectURL en memoria — CERO red
+        pendingRestore = savedTime;   // v10: el ghost lleva TU segundo en su reloj
+      }
       registerHandlers();          // metadata de la pista pausada + handlers vivos
       pushPosition(lastTrackDuration, savedTime, 0);
       freezeSeekUI();
@@ -602,6 +639,7 @@
     pausedVia = 'silence';
     scheduleHoldPin();         // v9: re-pin periódico también en el rescate
     safePlay();
+    player.playbackRate = ghostRate();   // v10b: mínimo rate aceptado (escalera)
     var delay = RESCUE_DELAYS[rescueTries];
     rescueTries++;
     if (rescueTimer) clearTimeout(rescueTimer);
@@ -618,6 +656,7 @@
   function resumeFromSilence(origen) {   // origen: 'handler' | 'button'
     clearHardPauseTimer();     // v8: el timer de la pausa dura muere AQUÍ
     clearHoldPinTimer();       // v9: y el re-pin del scrubber congelado
+    player.playbackRate = 1;   // v10: la pista real corre a velocidad normal
     hardPaused = false;
     if (rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
     queueIdx = lastMusicQueueIdx;
@@ -684,6 +723,9 @@
       if (t < 0) t = 0;
       if (t > pd) t = pd;
       savedTime = t;
+      if (current === 'silence') {   // v10: el RELOJ ESPEJADO se mueve también
+        try { player.currentTime = t; } catch (e) {}
+      }
       freezeSeekUI();
       pushPosition(pd, savedTime, 0);
       syncState();
