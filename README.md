@@ -113,6 +113,24 @@ Crédito: patrón y referencia —
 [ajaxsys/pwa-audio-player](https://github.com/ajaxsys/pwa-audio-player)
 (MIT).
 
+### v9 — Scrubber congelado: pin con rate 0 + re-afirmación periódica
+
+Síntoma medido en iPhone (iOS 27.0.1): durante el hold la **barra del lock
+screen no coincidía** con el punto de pausa (aunque el ▶ reanudara por el
+segundo exacto). Causa: el pin usaba `playbackRate: 1` — el sistema
+**extrapola** la posición con ese rate, y "1" significa "el reloj avanza";
+iOS además re-sincroniza con el elemento vivo (que suena el silencio) y pisa
+el pin. Fix doble, estándar del MediaSession spec:
+
+1. **Pin con `playbackRate: 0`** en todo estado de pausa (hold, rescate,
+   pausa dura, reconciliada, seek durante hold): el reloj queda PARADO.
+2. **Re-afirmación periódica (~0,5 Hz)** durante el hold: contra la
+   re-sincronización de iOS. Muy por debajo del umbral de "IPC flooding"
+   que hace resetear los botones a «15 15» (ajaxsys).
+
+El resume mantiene el seek exacto a `savedTime`; la barra ya no miente
+mientras tanto.
+
 ## Validado en el iPhone
 
 | Comportamiento | iPhone |

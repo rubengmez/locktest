@@ -151,7 +151,7 @@
 <body>
 
 <h1>🔒 LockTest</h1>
-<p class="sub"><strong>v8 · silent-hold</strong> — el reproductor de referencia: <code>&lt;audio&gt;</code> + avance por wrap + ⏭⏮ y scrubber en el lock screen + pausa silenciosa (patrón ajaxsys). Una única vía de ejecución; el kit de diagnóstico se quedó en v1–v6, la pausa muda en v7.</p>
+<p class="sub"><strong>v9 · scrubber congelado</strong> — el reproductor de referencia: <code>&lt;audio&gt;</code> + avance por wrap + ⏭⏮ y scrubber en el lock screen + pausa silenciosa con <strong>barra clavada en tu segundo</strong> (pin rate 0 + re-afirmación periódica). Una única vía de ejecución.</p>
 
 <!-- RECETA #1: el elemento es <audio preload="auto" loop> DIRECTO en el
      HTML — iOS dibuja controles de MÚSICA (⏮⏭) según el tipo de elemento.
@@ -181,7 +181,7 @@
 
 <p class="note">Reproduce, bloquea y salta desde el widget. <strong>⏸ (app o widget) = pausa silenciosa: la botonera SIGUE viva</strong> y el ▶ reanuda <strong>por el segundo exacto, al instante</strong>. Tras 5 minutos de pausa se hace pausa dura para batería: desbloquea y pulsa ▶ para continuar por tu segundo.</p>
 
-<footer>LockTest <strong>v8 · silent-hold</strong> — reproductor de referencia · sin dependencias · paths relativos · patrón ajaxsys/pwa-audio-player (MIT)</footer>
+<footer>LockTest <strong>v9 · scrubber congelado</strong> — reproductor de referencia · sin dependencias · paths relativos · patrón ajaxsys/pwa-audio-player (MIT) + pin rate-0</footer>
 
 <script>
 (function () {
@@ -257,6 +257,10 @@
   var hardPauseTimer = null;
   var hardPauseTimeoutMs = 5 * 60 * 1000;
   var hardPaused = false;      // pausa dura ejecutada: terminal, sin rescate
+  // v9 · re-pin periódico del scrubber congelado: iOS re-sincroniza con el
+  // elemento vivo (que suena el silencio) y puede pisar el pin; re-afirmar
+  // cada 2 s mantiene la barra del lock screen clavada en savedTime.
+  var holdPinTimer = null;
 
   /* ---------- estado v3 del reproductor ---------- */
   var shuffleOn = false;        // shuffle: siguiente aleatorio DISTINTO de la actual
@@ -359,6 +363,7 @@
     }
     hardPaused = false;         // cualquier cambio de pista es un resume
     clearHardPauseTimer();
+    clearHoldPinTimer();       // v9: el re-pin del scrubber muere con el swap
     if (rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
     queueIdx = pos;
     current = TRACKS[queue[pos]].id;
@@ -488,9 +493,10 @@
     swappingSrc = true;
     safePlay();
     registerHandlers();        // metadata RETENIDA de la pista pausada
-    pushPosition(lastTrackDuration, savedTime);   // Triple-Lock: pin UNA vez
+    pushPosition(lastTrackDuration, savedTime, 0);   // Triple-Lock: pin con rate 0 (reloj PARADO)
     freezeSeekUI();
     setPlaybackState('paused');   // Triple-Lock: la UI nativa muestra ▶
+    scheduleHoldPin();         // v9: re-pin cada 2 s contra la re-sincronización de iOS
     scheduleHardPause();       // 5 min → pausa dura (batería)
     syncState();
     updateControls();
@@ -508,6 +514,22 @@
 
   function clearHardPauseTimer() {
     if (hardPauseTimer) { clearTimeout(hardPauseTimer); hardPauseTimer = null; }
+  }
+
+  // v9 · pin periódico durante el hold (~0,5 Hz, muy por debajo del umbral
+  // de "IPC flooding" que hace que iOS resetee los botones a «15 15»).
+  function clearHoldPinTimer() {
+    if (holdPinTimer) { clearInterval(holdPinTimer); holdPinTimer = null; }
+  }
+
+  function scheduleHoldPin() {
+    clearHoldPinTimer();
+    holdPinTimer = setInterval(function () {
+      if (userPaused && pausedVia === 'silence'
+          && isFinite(lastTrackDuration) && lastTrackDuration > 0) {
+        pushPosition(lastTrackDuration, savedTime, 0);
+      }
+    }, 2000);
   }
 
   function scheduleHardPause() {
@@ -537,7 +559,8 @@
     frozenPosition = true;
     try { player.pause(); } catch (e) {}   // LA pausa REAL (batería)
     setPlaybackState('paused');
-    pushPosition(lastTrackDuration, savedTime);   // re-pin (best effort)
+    clearHoldPinTimer();
+    pushPosition(lastTrackDuration, savedTime, 0);   // re-pin (best effort, reloj parado)
     freezeSeekUI();
     syncState();
     updateControls();
@@ -572,11 +595,12 @@
       var silentUrl = silentWavUrl();
       if (silentUrl) setSrc(silentUrl);   // objectURL en memoria — CERO red (v8)
       registerHandlers();          // metadata de la pista pausada + handlers vivos
-      pushPosition(lastTrackDuration, savedTime);
+      pushPosition(lastTrackDuration, savedTime, 0);
       freezeSeekUI();
     }
     userPaused = true;          // quedamos "en pausa" (silencio activo)
     pausedVia = 'silence';
+    scheduleHoldPin();         // v9: re-pin periódico también en el rescate
     safePlay();
     var delay = RESCUE_DELAYS[rescueTries];
     rescueTries++;
@@ -593,6 +617,7 @@
   // primer plano el play() es legal, así que funciona siempre.
   function resumeFromSilence(origen) {   // origen: 'handler' | 'button'
     clearHardPauseTimer();     // v8: el timer de la pausa dura muere AQUÍ
+    clearHoldPinTimer();       // v9: y el re-pin del scrubber congelado
     hardPaused = false;
     if (rescueTimer) { clearTimeout(rescueTimer); rescueTimer = null; rescueTries = 0; }
     queueIdx = lastMusicQueueIdx;
@@ -639,7 +664,8 @@
     userPaused = true;
     pausedVia = 'silence';   // la salida es resumeFromSilence (seek + play)
     frozenPosition = true;
-    pushPosition(lastTrackDuration, savedTime);
+    pushPosition(lastTrackDuration, savedTime, 0);
+    scheduleHoldPin();         // v9: mantiene el pin en la pausa reconciliada
     freezeSeekUI();
     setPlaybackState('paused');
     updateNowPlaying();
@@ -659,7 +685,7 @@
       if (t > pd) t = pd;
       savedTime = t;
       freezeSeekUI();
-      pushPosition(pd, savedTime);
+      pushPosition(pd, savedTime, 0);
       syncState();
       return;
     }
@@ -681,14 +707,19 @@
   // screen a «15 15»). Congelado durante el hold (frozenPosition): al
   // entrar se fija UNA vez position = savedTime con la duración de la PISTA.
   // NUNCA navigator.audioSession.type.
-  function pushPosition(dur, pos) {
+  function pushPosition(dur, pos, rate) {
     if (!('mediaSession' in navigator) || !navigator.mediaSession) return;
     if (typeof navigator.mediaSession.setPositionState !== 'function') return;
     if (!isFinite(dur) || dur <= 0) return;
     if (!isFinite(pos) || pos < 0) pos = 0;
     if (pos > dur) pos = dur;
+    // v9 · rate: 1 = la posición AVANZA en tiempo real (reproducción normal);
+    // 0 = el reloj está PARADO (pausa). El lock screen EXTRAPOLA la posición
+    // con este rate: con 1, la barra seguía moviéndose durante el hold
+    // aunque el pin fuera correcto — por eso no coincidía al pausar.
+    var r = (typeof rate === 'number' && isFinite(rate) && rate >= 0) ? rate : 1;
     try {
-      navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: pos });
+      navigator.mediaSession.setPositionState({ duration: dur, playbackRate: r, position: pos });
     } catch (e) {}
   }
 
