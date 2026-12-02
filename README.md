@@ -1,4 +1,4 @@
-# 🔒 LockTest v7 — El reproductor de referencia
+# 🔒 LockTest v8 — El reproductor de referencia
 
 El reproductor web de referencia para la **app PWA sin firmar**: todo lo que
 el iPhone objetivo ya validó, consolidado en una **única vía de ejecución —
@@ -23,30 +23,39 @@ scripts Node sin dependencias), paths relativos, sin build step.
    `previoustrack` con semánticas reales de cola + `seekto` clamped +
    `seekbackward`/`seekforward` a `null` (sin esto, iOS dibuja ±10 s en vez
    de ⏮⏭). Los handlers `pause`/`play` **no son nativos puros**: van a la
-   maquinaria de pausa muda.
-4. **`setPositionState`** con throttle ~1 Hz, position clamped, **congelado
-   durante la pausa muda** (fijación única con la duración de la pista
-   pausada). **NUNCA `navigator.audioSession.type`** (interfiere con la
-   sesión nativa).
-5. **La pausa ES la pausa muda**: `enterMutePause` (`muted=true` +
-   `savedTime` + UI/positionState congelados — el elemento **nunca se
-   detiene**, el proceso web nunca se suspende) y `exitMuteResume` (seek al
-   segundo exacto + unmute, sin `play()` que iOS pueda bloquear). El botón
-   ⏯ de la app y los handlers `pause`/`play` del lock screen usan esta vía.
-   Guard del wrap durante la muda: no avanza, no cuenta.
+   maquinaria del silent hold (⏸ = hold, ▶ = resume, y un `pause` DURANTE
+   el hold se INVIERTEN en resume — flip-flop de AirPods).
+4. **`setPositionState`** con throttle **~2 s** (v8: el flooding de
+   timeupdate hace que iOS resetee los botones del lock screen a «15 15»),
+   position clamped, **congelado durante el hold** (fijación única con la
+   duración de la pista pausada). **NUNCA `navigator.audioSession.type`**
+   (interfiere con la sesión nativa).
+5. **La pausa ES el silent hold** (v8, patrón ajaxsys): `enterSilentHold`
+   guarda `savedTime` y hace swap a un WAV silencioso **generado en
+   memoria** (2 s · 8000 Hz · PCM16 mono · muestras a cero → objectURL
+   cacheado — CERO red) + `play()` DENTRO del gesto: el elemento **nunca
+   se pausa** (silencio AUDIBLE para el pipeline). Triple-Lock:
+   `playbackState='paused'`, metadata de la pista pausada RETENIDA y
+   posición pinada UNA vez. A los 5 min: **pausa dura**
+   (`player.pause()` REAL, batería). `resumeFromSilence` vuelve a la
+   pista por el segundo exacto. El ⏯ de la app y los handlers
+   `pause`/`play` del lock screen usan esta vía. Guard del wrap durante
+   el silencio: no avanza, no cuenta.
 6. **Rescate de mejor esfuerzo** (ventana de gracia): si iOS pausa el
    elemento **nativamente** en oculto (`pause` con `visibilityState
-   hidden`), swap a `silence.wav` + `play()` con reintentos acotados
+   hidden`), swap al WAV silencioso **en memoria** (objectURL, sin red) +
+   `play()` con reintentos acotados
    (8 intentos, 0,25 s → 30 s). Si revive: silencio sonando = pausa falsa y
    el ▶ del lock screen reanudará. Si no revive, lo cubre el punto 7.
 7. **Gestión elegante de la puerta de un sentido** (la única limitación
    conocida, hecha estado de primera clase): al volver a primer plano o en
    cualquier repintado, el estado de "muerte nativa" (elemento pausado de
    verdad, sin pausa del usuario, y **conservando su `currentTime`**) se
-   convierte en **pausa limpia**: `userPaused=true` por la vía muda con
-   `savedTime = player.currentTime` (sin unmute si no estaba muteado), UI
-   en pausa y el ⏯ grande listo. Desbloquea, pulsa ▶ y reanuda **por el
-   segundo exacto**.
+   convierte en **pausa limpia**: `userPaused=true` por la vía silencio
+   (`pausedVia='silence'`, sin tocar el elemento) con
+   `savedTime = player.currentTime`, UI en pausa y el ⏯ grande listo.
+   Desbloquea, pulsa ▶ (`resumeFromSilence`) y reanuda **por el segundo
+   exacto**.
 8. **Estructura de app**: `TRACKS` + cola + shuffle/repeat + seek bar (flag
    `dragging`) + lista de cola + pantalla now-playing. **`setSrc()` es la
    ÚNICA vía de asignación de src** — el seam donde la app real enchufa su
@@ -56,8 +65,53 @@ scripts Node sin dependencias), paths relativos, sin build step.
    `locktest-source`, `locktest-element`, `locktest-log`,
    `locktest-counters`) se borran al arrancar y localStorage queda limpio.
 10. **`window.__locktest`**: hook OCULTO de depuración —
-    `{ playTrack, next, prev, seek, enterMutePause, exitMuteResume, player,
-    state }`.
+    `{ playTrack, next, prev, seek, enterSilentHold, resumeFromSilence,
+    player, state, setHardPauseTimeoutMs }`.
+
+## v8 — Silent-Hold (patrón ajaxsys)
+
+La v7 pausaba con **mute** (`player.muted = true`, elemento sonando mudo).
+El test en el iPhone destapó **dos causas raíz**:
+
+1. **El mute retira Now Playing.** Con el elemento muteado, WebKit
+   (`canShowControlsManager()`) deja de tratarlo como elegible: al pausar,
+   la **botonera del lock screen DESAPARECE**. La sesión muere de facto
+   aunque el elemento siga reproduciéndose.
+2. **El fetch de red en el swap invalida el gesto.** Las v2/v3 cambiaban a
+   `silence.wav` con un **fetch asíncrono en el momento del ⏸**: el fetch
+   invalida el contexto de gesto → `play()` se estanca → sesión muerta.
+
+La v8 adopta el patrón **Single-Track Silent Hold** de
+[ajaxsys/pwa-audio-player](https://github.com/ajaxsys/pwa-audio-player)
+(licencia **MIT**), con sus `silentWav.ts` y `keepAlive.ts` como referencia
+de fidelidad: WAV silencioso **generado en memoria** (2 s, 8000 Hz, PCM
+16-bit mono, todas las muestras a cero → `Blob` → objectURL cacheado una
+sola vez — **cero fetch**), el elemento **NUNCA se pausa** (swap por
+`setSrc` + `play()` dentro del gesto) y la UI se **enmascara** como pausa
+con el **Triple-Lock**: `playbackState='paused'`, metadata de la pista
+pausada **retenida** (el lock screen muestra la canción, como una app
+nativa) y `setPositionState` **pinado** en el segundo exacto.
+
+Máquina de estados: **SILENT_HOLD → PLAYING → HARD_PAUSED**.
+
+- `enterSilentHold` (⏸ de la app, del widget o fin de lista): guarda
+  `savedTime`, swap sin pausa, Triple-Lock y **pausa dura a los 5 min**
+  (`player.pause()` REAL para batería — iOS ya habrá cerrado la sesión y es
+  aceptable; el estado queda como muerte nativa reconciliada y el ▶ de
+  primer plano reanuda por el segundo).
+- **Flip-flop de AirPods** (de su `keepAlive.ts`): con el hold activo, iOS
+  emite acciones `pause` invertidas durante el silencio → se **invierten**
+  en resume (cubre también el ⏸ del lock screen pulsado dos veces).
+- **Precarga adyacente**: al reproducir, fire-and-forget de la siguiente y
+  la anterior — la caché HTTP caliente evita stalls en el próximo
+  wrap/swap.
+- El rescate de muerte nativa oculta (v7) queda, ahora **también sin red**
+  (objectURL en memoria), y `reconcileNativePause` desemboca en la pausa
+  limpia vía silencio.
+
+Crédito: patrón y referencia —
+[ajaxsys/pwa-audio-player](https://github.com/ajaxsys/pwa-audio-player)
+(MIT).
 
 ## Validado en el iPhone
 
@@ -66,15 +120,15 @@ scripts Node sin dependencias), paths relativos, sin build step.
 | Avance automático de cola con el móvil bloqueado (wrap) | ✓ |
 | ⏭/⏮ del lock screen con semánticas reales | ✓ |
 | Reproducción en background (pestaña y PWA instalada) | ✓ |
-| Pausa muda (⏸ de la app o del widget; el elemento nunca se detiene) | ✓ |
+| Pausa silenciosa v8 (silent hold: ⏸ de la app o del widget; el elemento nunca se detiene) | ⏳ pendiente del próximo test en iPhone |
 | Scrubber del lock screen (`seekto` clamped) | ✓ |
 | Reanudación por el segundo exacto | ✓ — también tras muerte nativa, vía la gestión elegante |
 
-**La única limitación conocida**: el ⏸ del lock screen en background
-profundo puede no llegar a la página (la puerta de un sentido de iOS). La
-gestión elegante lo cubre: se convierte en pausa limpia, el usuario
-desbloquea, pulsa play y la pista sigue por el segundo exacto. Se ve
-intencional, no rota.
+**Las limitaciones conocidas**: el ⏸ del lock screen en background
+profundo puede no llegar a la página (la puerta de un sentido de iOS) y la
+pausa dura (5 min) cierra la sesión de verdad. Ambas desembocan en la
+pausa limpia: el usuario desbloquea, pulsa play y la pista sigue por el
+segundo exacto. Se ve intencional, no rota.
 
 ## Cómo lo hereda la app real
 
@@ -85,7 +139,8 @@ intencional, no rota.
   de listas del reproductor.
 
 Historia en una línea: v1–v6 fueron el kit de diagnóstico que midió todo
-esto — el historial de commits lo conserva.
+esto; la v7 cerró la receta con la pausa muda; la v8 la sustituye por el
+silent hold de ajaxsys. El historial de commits lo conserva.
 
 ## Ficheros
 
@@ -96,7 +151,7 @@ esto — el historial de commits lo conserva.
 | `icon-192.png`, `icon-512.png` | Icono de la app (generado por `icons.js`) |
 | `icon-a.png` … `icon-d.png` | Artwork por pista (naranja/verde/azul/rojo) |
 | `tone-a.wav` … `tone-d.wav` | Tonos de prueba 440/660/392/294 Hz, 20/20/24/16 s (duraciones distintas a propósito) |
-| `silence.wav` | 6 s de silencio PCM16 — el corazón del rescate |
+| `silence.wav` | 6 s de silencio PCM16 — heredado de v1–v7; la v8 ya NO lo usa (el silencio se genera en memoria) |
 | `gen-tone.js`, `icons.js` | Scripts Node de regeneración de assets (no se sirven) |
 | `README.md` | Este documento |
 
