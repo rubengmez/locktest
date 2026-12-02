@@ -386,7 +386,10 @@
       pausedVia = null;
       frozenPosition = false;
       seekBar.disabled = false;
-      setPlaybackState('playing');
+      // v10b · el setPlaybackState('playing') se POSPONE al final: si se
+      // dispara con la metadata VIEJA aún puesta, iOS repinta el banner de
+      // Now Playing con la pista anterior (medido en iPhone: el banner no
+      // refrescaba tras el cambio hasta que un ▶ re-registraba metadata).
     }
     hardPaused = false;         // cualquier cambio de pista es un resume
     clearHardPauseTimer();
@@ -407,6 +410,9 @@
     syncState();
     updateControls();
     updateNowPlaying();
+    // v10b · TRANSICIÓN AL FINAL: la metadata de la pista nueva ya está en
+    // MediaSession — el flip de playbackState repinta el banner con ELLA.
+    setPlaybackState('playing');
   }
 
   function playTrack(posOrId) {   // hook: posición de cola (number) o id de pista ('c')
